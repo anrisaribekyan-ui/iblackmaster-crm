@@ -196,6 +196,8 @@ class OrderPosition(Base, TimestampMixin):
     performer_id: Mapped[int | None] = mapped_column(ForeignKey("employee.id"))
     # Свой процент зарплаты исполнителю за эту позицию (NULL — по общему правилу сотрудника)
     salary_percent: Mapped[Decimal | None]
+    # Фиксированная зарплата за позицию; взаимоисключается с salary_percent.
+    salary_fixed: Mapped[Decimal | None]
     # Склад, с которого списана запчасть
     store_id: Mapped[int | None] = mapped_column(ForeignKey("store.id"))
 
