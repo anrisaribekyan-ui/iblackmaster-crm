@@ -32,8 +32,8 @@ type Transaction = {
   author: string | null
   is_deleted: boolean
 }
-type TransactionPage = { items: Transaction[]; total: number; page: number }
-type Filters = { locationId: string; registerId: string; itemId: string; dateFrom: string; dateTo: string; deleted: boolean }
+type TransactionPage = { items: Transaction[]; total: number; page: number; income: string; expense: string }
+type Filters = { locationId: string; registerId: string; itemId: string; direction: string; dateFrom: string; dateTo: string; deleted: boolean }
 
 const inputClass = 'w-full min-w-0 rounded-md border border-line bg-surface px-2.5 py-2'
 const dateFormatter = new Intl.DateTimeFormat('ru-RU', {
@@ -54,7 +54,7 @@ export default function FinanceTransactionsPage() {
   const [registers, setRegisters] = useState<CashRegister[]>([])
   const [cashItems, setCashItems] = useState<CashItem[]>([])
   const [data, setData] = useState<TransactionPage | null>(null)
-  const [filters, setFilters] = useState<Filters>({ locationId: '', registerId: '', itemId: '', dateFrom: '', dateTo: '', deleted: false })
+  const [filters, setFilters] = useState<Filters>({ locationId: '', registerId: '', itemId: '', direction: '', dateFrom: '', dateTo: '', deleted: false })
   const [filtersOpen, setFiltersOpen] = useState(false) // на телефоне фильтры спрятаны за кнопкой
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
@@ -71,6 +71,7 @@ export default function FinanceTransactionsPage() {
       if (filters.locationId) params.set('location_id', filters.locationId)
       if (filters.registerId) params.set('cash_register_id', filters.registerId)
       if (filters.itemId) params.set('cash_item_id', filters.itemId)
+      if (filters.direction) params.set('is_income', filters.direction)
       if (filters.dateFrom) params.set('date_from', filters.dateFrom)
       if (filters.dateTo) params.set('date_to', filters.dateTo)
       if (canViewDeleted) params.set(filters.deleted ? 'deleted' : 'with_deleted', 'true')
@@ -104,6 +105,7 @@ export default function FinanceTransactionsPage() {
       locationId: String(form.get('location_id') ?? ''),
       registerId: String(form.get('cash_register_id') ?? ''),
       itemId: String(form.get('cash_item_id') ?? ''),
+      direction: String(form.get('is_income') ?? ''),
       dateFrom: String(form.get('date_from') ?? ''),
       dateTo: String(form.get('date_to') ?? ''),
       deleted: canViewDeleted && form.get('deleted') === 'on',
@@ -135,6 +137,7 @@ export default function FinanceTransactionsPage() {
       if (filters.locationId) params.set('location_id', filters.locationId)
       if (filters.registerId) params.set('cash_register_id', filters.registerId)
       if (filters.itemId) params.set('cash_item_id', filters.itemId)
+      if (filters.direction) params.set('is_income', filters.direction)
       if (filters.dateFrom) params.set('date_from', filters.dateFrom)
       if (filters.dateTo) params.set('date_to', filters.dateTo)
       if (filters.deleted && canViewDeleted) params.set('deleted', 'true')
@@ -187,6 +190,11 @@ export default function FinanceTransactionsPage() {
               <option value="">Все статьи</option>
               {cashItems.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select>
+            <select className={inputClass} name="is_income" defaultValue={filters.direction} aria-label="Направление операции">
+              <option value="">Все операции</option>
+              <option value="true">Приход</option>
+              <option value="false">Расход</option>
+            </select>
             <input className={inputClass} name="date_from" type="date" aria-label="Дата с" defaultValue={filters.dateFrom} />
             <input className={inputClass} name="date_to" type="date" aria-label="Дата по" defaultValue={filters.dateTo} />
             {canViewDeleted && (
@@ -198,6 +206,16 @@ export default function FinanceTransactionsPage() {
             <button className="rounded-md border border-ink bg-ink px-4 py-2 font-medium text-white hover:opacity-90 sm:col-span-2 xl:col-span-6 xl:justify-self-end">Показать</button>
           </form>
           {error && <p role="alert" className="mb-3 rounded-md border border-danger bg-danger-soft p-3 text-danger">{error}</p>}
+          {!loading && data && !filters.deleted && (
+            <div className="mb-4 rounded-xl border border-line bg-surface p-3">
+              <div className="grid grid-cols-3 gap-2 text-sm">
+                <div>Приход<strong className="block text-success">{money(data.income)}</strong></div>
+                <div>Расход<strong className="block text-danger">{money(data.expense)}</strong></div>
+                <div>Разница<strong className="block">{money(String(Number(data.income) - Number(data.expense)))}</strong></div>
+              </div>
+              <p className="mt-2 text-xs text-muted">По всем страницам, без удалённых операций.{!filters.locationId && !filters.registerId && ' Без перемещений между кассами.'}</p>
+            </div>
+          )}
           {loading ? (
             <Skeleton />
           ) : data === null ? (
