@@ -9,8 +9,10 @@
 """
 
 from typing import Annotated
+from datetime import datetime, timezone
+import re
 
-from fastapi import Depends, Header
+from fastapi import Depends, Header, Request
 from sqlalchemy.orm import Session
 
 from app.db import get_db
@@ -27,7 +29,7 @@ class Unauthorized(BusinessError):
         super().__init__("Требуется вход в систему", code="unauthorized")
 
 
-def get_current_employee(db: DbSession, authorization: Annotated[str | None, Header()] = None) -> Employee:
+def get_current_employee(db: DbSession, request: Request, authorization: Annotated[str | None, Header()] = None) -> Employee:
     if not authorization or not authorization.lower().startswith("bearer "):
         raise Unauthorized()
     employee_id = decode_access_token(authorization.split(" ", 1)[1])
@@ -41,6 +43,34 @@ def get_current_employee(db: DbSession, authorization: Annotated[str | None, Hea
         issued = token_issued_at(authorization.split(" ", 1)[1])
         if issued is None or issued < int(employee.password_changed_at.timestamp()):
             raise Unauthorized()
+    # Дата учёта действует только в рамках текущего авторизованного запроса.
+    db.info.pop("retrospective_at", None)
+    raw = request.headers.get("X-CRM-Retrospective-At")
+    if raw is not None:
+        if not employee.is_owner:
+            raise Forbidden("Ретроспективный режим доступен только владельцу")
+        path = request.url.path.rstrip("/")
+        supported = (
+            request.method == "POST" and (
+                path in {"/api/orders", "/api/sales", "/api/transactions", "/api/transactions/move"}
+                or re.fullmatch(r"/api/orders/\d+/(status|payments|refunds|tips|positions|comments)", path)
+            )
+            or request.method == "PUT" and re.fullmatch(r"/api/orders/\d+(/discount|/positions/\d+(/performer)?)?", path)
+        )
+        if not supported:
+            raise BusinessError("Эта операция недоступна в ретроспективном режиме. Вернитесь к текущему времени.")
+        try:
+            effective = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+            if effective.tzinfo is None:
+                raise ValueError()
+            effective = effective.astimezone(timezone.utc)
+        except (ValueError, OverflowError):
+            raise BusinessError("Некорректная дата ретроспективного режима")
+        if effective >= datetime.now(timezone.utc):
+            raise BusinessError("Выберите прошедшую дату")
+        from app.services.money import check_date_lock
+        check_date_lock(db, effective)
+        db.info["retrospective_at"] = effective
     return employee
 
 
