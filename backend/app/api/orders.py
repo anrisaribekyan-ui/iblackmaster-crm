@@ -11,7 +11,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import func, or_, select
 
 from app.api.deps import CurrentEmployee, DbSession, check_location, has_permission, location_ids, require, scope_of
-from app.db import Rubles
+from app.db import Rubles, utcnow
 from app.errors import BusinessError, Forbidden, NotFound
 from app.models import (
     CashRegister,
@@ -574,6 +574,7 @@ def create_order(data: OrderCreate, db: DbSession, me: CurrentEmployee):
         master_id=master_id,
         manager_id=manager_id,
         created_by_id=me.id,
+        created_at=db.info.get("retrospective_at") or utcnow(),
     )
     db.add(order)
     db.flush()
@@ -583,7 +584,8 @@ def create_order(data: OrderCreate, db: DbSession, me: CurrentEmployee):
 
         apply_to_order(db, order, data.quick_order_id, me)
     notification_service.ensure_tracking_code(db, order)
-    notification_service.enqueue_status(db, order, first_status, me.id)  # SMS «Заказ принят», если включено
+    if db.info.get("retrospective_at") is None:
+        notification_service.enqueue_status(db, order, first_status, me.id)  # SMS «Заказ принят», если включено
     db.commit()
     return OrderCreateOut(id=order.id, number=order.number)
 
