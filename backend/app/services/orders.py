@@ -56,6 +56,12 @@ def add_history(
     status_id: int | None = None,
     **data,
 ) -> OrderHistory:
+    effective = db.info.get("retrospective_at")
+    if effective is not None:
+        if effective < order.created_at:
+            raise BusinessError("Дата операции раньше даты создания заказа")
+        data["retrospective_at"] = effective.isoformat()
+        text = f"{text}\nВнесено задним числом" if text else "Внесено задним числом"
     h = OrderHistory(
         order_id=order.id,
         type=type_,
@@ -337,7 +343,13 @@ def change_status(
     if new_status.pay_required and order.debt > 0:
         raise BusinessError(f"Заказ не оплачен: долг {order.debt} руб. Сначала примите оплату")
 
-    now = utcnow()
+    effective = db.info.get("retrospective_at")
+    now = effective or utcnow()
+    if effective is not None:
+        if effective < order.created_at or (order.finished_at is not None and effective < order.finished_at):
+            raise BusinessError("Дата статуса раньше создания или готовности заказа")
+        if old.group == StatusGroup.CLOSED:
+            raise BusinessError("Изменение выданного заказа требует выхода из ретроспективного режима")
     was_closed = old.group == StatusGroup.CLOSED
     becomes_closed = new_status.group == StatusGroup.CLOSED
 
@@ -359,7 +371,8 @@ def change_status(
     order.status = new_status
     add_history(db, order, "status", employee, text=comment, status_id=new_status.id, from_status_id=old.id)
     salary.recalc_order(db, order)
-    notifications.enqueue_status(db, order, new_status, employee.id)
+    if effective is None:
+        notifications.enqueue_status(db, order, new_status, employee.id)
 
 
 # --- Оплаты ------------------------------------------------------------------------
