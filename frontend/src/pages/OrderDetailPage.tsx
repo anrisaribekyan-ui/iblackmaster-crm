@@ -1178,6 +1178,7 @@ export default function OrderDetailPage() {
                     <p className="font-medium">{item.title}</p>
                     {item.status && <p className="mt-0.5"><StatusBadge name={item.status.name} color={item.status.color} /></p>}
                     {item.text && <p className="whitespace-pre-wrap text-sm">{item.text}</p>}
+                    {typeof item.data?.retrospective_at === 'string' && <p className="text-xs font-medium text-amber-600">Внесено задним числом · дата операции {formatDate(item.data.retrospective_at)}</p>}
                     <small className="text-muted">{item.employee_name ?? 'Система'} · {formatDate(item.created_at)}</small>
                   </li>
                 ))}
