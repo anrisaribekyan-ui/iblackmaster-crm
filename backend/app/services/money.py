@@ -57,8 +57,6 @@ def retrospective_note(db: Session, note: str | None) -> str | None:
     effective = db.info.get("retrospective_at")
     if effective is None:
         return note
-    if note and RETROSPECTIVE_MARK in note:
-        return note
     actual = utcnow().astimezone(ZoneInfo("Europe/Moscow"))
     marker = f"{RETROSPECTIVE_MARK}: фактическое внесение {actual:%d.%m.%Y %H:%M:%S} МСК"
     return f"{note}\n{marker}" if note else marker
@@ -134,6 +132,10 @@ def create_transaction(
             order = db.get(Order, order_id)
             if order is not None and date < order.created_at:
                 raise BusinessError("Дата операции раньше даты создания заказа")
+        if sale_id is not None:
+            sale = db.get(Sale, sale_id)
+            if sale is not None and date < sale.date:
+                raise BusinessError("Дата операции раньше даты продажи")
         note = retrospective_note(db, note)
     date = date or utcnow()
     check_date_lock(db, date)
