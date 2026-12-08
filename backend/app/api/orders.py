@@ -511,6 +511,11 @@ def list_orders(
     managers = dict(db.execute(select(Employee.id, Employee.short_name).where(Employee.id.in_(manager_ids))).all()) if manager_ids else {}
     sms = status_sms(db, [order.id for order, _, _ in rows])
 
+    retrospective_created = {}
+    if rows:
+        for order_id, actual, data in db.execute(select(OrderHistory.order_id, OrderHistory.created_at, OrderHistory.data).where(OrderHistory.order_id.in_([order.id for order, _, _ in rows]), OrderHistory.type == "created")):
+            if (data or {}).get("retrospective_at"):
+                retrospective_created[order_id] = actual
     items = []
     for order, status, counteragent in rows:
         items.append(
@@ -521,6 +526,7 @@ def list_orders(
                 "deadline": order.deadline,
                 "manager": managers.get(order.manager_id),
                 "created_at": order.created_at,
+                "retrospective_entered_at": retrospective_created.get(order.id),
                 "order_type_id": order.order_type_id,
                 "device_type": order.device_type,
                 "brand": order.brand,
