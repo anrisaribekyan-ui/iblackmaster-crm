@@ -18,6 +18,7 @@ def test_retro_order_payment_and_audit(client, auth_headers, db, owner):
         "location_id": location.id, "order_type_id": order_type.id,
         "counteragent": {"name": "Клиент ретро", "phones": "79161234567"},
         "brand": "Apple", "model": "iPhone 16", "problems": ["Не включается"],
+        "approximate_price": "500",
     })
     assert result.status_code == 200, result.text
     order = db.get(Order, result.json()["id"])
