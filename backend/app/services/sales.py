@@ -3,7 +3,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db import MONEY_STEP
+from app.db import MONEY_STEP, utcnow
 from app.errors import BusinessError
 from app.models import (
     CashItemType,
@@ -44,7 +44,8 @@ def create_sale(
         counteragent_id=counteragent_id,
         discount_percent=discount_percent,
         discount_sum=discount_sum,
-        note=note,
+        note=money.retrospective_note(db, note),
+        date=db.info.get("retrospective_at") or utcnow(),
     )
     company.next_sale_number += 1
     db.add(sale)
