@@ -72,6 +72,8 @@ def transaction_dict(db: DbSession, transaction: Transaction) -> dict:
     return {
         "id": transaction.id,
         "date": transaction.date,
+        "created_at": transaction.created_at,
+        "retrospective": money.RETROSPECTIVE_MARK in (transaction.note or ""),
         "cash_register_id": transaction.cash_register_id,
         "cash_register_name": register.name if register else None,
         "cash_item_id": transaction.cash_item_id,
