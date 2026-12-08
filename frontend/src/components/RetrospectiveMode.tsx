@@ -34,7 +34,7 @@ export default function RetrospectiveMode() {
     {active && <button type="button" className="mt-2 text-sm underline" onClick={() => setOpen(!open)}>Изменить дату</button>}
     {open && <div className="mt-2 rounded-md border border-line bg-surface p-3 text-ink">
       <label className="block text-sm">Дата и время операции (МСК)<input type="datetime-local" value={value} max={moscowInput(new Date())} onChange={(e) => setValue(e.target.value)} className="mt-1 block rounded-md border border-line bg-surface p-2" /></label>
-      <p className="my-2 text-xs text-muted">Только внутренний учёт CRM: заказы, статусы, продажи, оплаты, кассовые операции. Время внесения сохраняется. Остальные изменения требуют выхода из режима.</p>
+      <p className="my-2 text-xs text-muted">Только внутренний учёт CRM: заказы, статусы, продажи, оплаты, кассовые операции. Время внесения сохраняется. Остатки касс и склада изменяются при внесении; прошлые остатки и себестоимость не реконструируются. Остальные изменения требуют выхода из режима.</p>
       {error && <p className="text-sm text-danger">{error}</p>}
       <button type="button" onClick={enable} className="rounded-md bg-accent px-3 py-2 font-semibold text-accent-ink">Включить</button>
     </div>}
