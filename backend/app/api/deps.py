@@ -54,6 +54,7 @@ def get_current_employee(db: DbSession, request: Request, authorization: Annotat
             request.method == "POST" and (
                 path in {"/api/orders", "/api/sales", "/api/transactions", "/api/transactions/move"}
                 or re.fullmatch(r"/api/orders/\d+/(status|payments|refunds|tips|positions|comments)", path)
+                or re.fullmatch(r"/api/sales/\d+/tips", path)
             )
             or request.method == "PUT" and re.fullmatch(r"/api/orders/\d+(/discount|/positions/\d+(/performer)?)?", path)
         )
