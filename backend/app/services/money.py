@@ -14,6 +14,7 @@
 """
 
 from datetime import datetime
+from zoneinfo import ZoneInfo
 from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy import select
@@ -45,8 +46,22 @@ def get_system_item(db: Session, item_type: str, is_income: bool | None = None) 
 
 def check_date_lock(db: Session, date: datetime) -> None:
     company = db.scalars(select(Company)).first()
-    if company and company.date_lock and date.date().isoformat() <= company.date_lock:
+    if company and company.date_lock and date.astimezone(ZoneInfo("Europe/Moscow")).date().isoformat() <= company.date_lock:
         raise BusinessError(f"Период до {company.date_lock} закрыт, изменения запрещены")
+
+
+RETROSPECTIVE_MARK = "Внесено задним числом"
+
+
+def retrospective_note(db: Session, note: str | None) -> str | None:
+    effective = db.info.get("retrospective_at")
+    if effective is None:
+        return note
+    if note and RETROSPECTIVE_MARK in note:
+        return note
+    actual = utcnow().astimezone(ZoneInfo("Europe/Moscow"))
+    marker = f"{RETROSPECTIVE_MARK}: фактическое внесение {actual:%d.%m.%Y %H:%M:%S} МСК"
+    return f"{note}\n{marker}" if note else marker
 
 
 def _apply(db: Session, tx: Transaction, sign: int) -> None:
@@ -112,6 +127,14 @@ def create_transaction(
         raise BusinessError(f"Касса «{reg.name}» не принимает безналичные")
     if not is_bank and not reg.accepts_cash:
         raise BusinessError(f"Касса «{reg.name}» не принимает наличные")
+    effective = db.info.get("retrospective_at")
+    if effective is not None:
+        date = effective
+        if order_id is not None:
+            order = db.get(Order, order_id)
+            if order is not None and date < order.created_at:
+                raise BusinessError("Дата операции раньше даты создания заказа")
+        note = retrospective_note(db, note)
     date = date or utcnow()
     check_date_lock(db, date)
 
