@@ -22,6 +22,7 @@ type OrderRow = {
   deadline: string | null
   manager: string | null
   created_at: string
+  retrospective_entered_at?: string | null
   order_type_id: number
   device_type: string | null
   brand: string | null
@@ -320,6 +321,7 @@ export default function OrdersPage() {
                           {order.number}
                         </Link>
                         {order.is_deleted && <Tag tone="danger">удалён</Tag>}
+                        {order.retrospective_entered_at && <span className="text-xs font-medium text-amber-600" title={`Внесено ${formatDate(order.retrospective_entered_at)}`}>Задним числом</span>}
                         <span className="relative z-10 flex min-w-0 flex-1 justify-end"><QuickStatus status={order.status} groups={statusGroups} onPick={(next, comment) => void quickStatus(order, next, comment)} /></span>
                       </div>
                       <p className="mt-2 break-words text-base font-semibold leading-snug">{device ? <Mark text={device} words={words} /> : 'Устройство не указано'}</p>
@@ -402,6 +404,7 @@ export default function OrdersPage() {
                           {order.is_deleted
                             ? <Tag tone="danger" className="ml-1.5 [text-decoration:none]">удалён</Tag>
                             : created && !created.includes(',') && <span className="ml-1.5 text-xs text-muted">{created.replace(' назад', '')}</span>}
+                          {order.retrospective_entered_at && <span className="block text-xs text-amber-600" title={`Внесено ${formatDate(order.retrospective_entered_at)}`}>Задним числом</span>}
                         </td>
                         <td className="px-2"><QuickStatus status={order.status} groups={statusGroups} onPick={(next, comment) => void quickStatus(order, next, comment)} /></td>
                         <td className="min-w-0 px-2">
