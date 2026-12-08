@@ -4,6 +4,9 @@
  */
 
 const TOKEN_KEY = 'crm_token'
+let retrospectiveAt: string | null = null
+export const getRetrospectiveAt = () => retrospectiveAt
+export function setRetrospectiveAt(value: string | null) { retrospectiveAt = value }
 
 export class ApiError extends Error {
   status: number
@@ -24,6 +27,7 @@ export function getToken(): string | null {
 }
 
 export function setToken(token: string | null) {
+  retrospectiveAt = null
   references.clear() // другой пользователь — другие права и справочники
   try {
     localStorage.removeItem('crm_me') // профиль и главная принадлежат прежнему пользователю
@@ -74,6 +78,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   const token = getToken()
   if (token) headers.Authorization = `Bearer ${token}`
   if (body !== undefined) headers['Content-Type'] = 'application/json'
+  if (retrospectiveAt && method !== 'GET' && !path.startsWith('/auth/')) headers['X-CRM-Retrospective-At'] = retrospectiveAt
 
   const res = await fetchWithRetry(`/api${path}`, {
     method,
@@ -122,6 +127,7 @@ async function requestRaw(method: string, path: string, body?: FormData): Promis
   const headers: Record<string, string> = {}
   const token = getToken()
   if (token) headers.Authorization = `Bearer ${token}`
+  if (retrospectiveAt && method !== 'GET') headers['X-CRM-Retrospective-At'] = retrospectiveAt
   const res = await fetch(`/api${path}`, { method, headers, body })
   if (res.status === 401) {
     setToken(null)

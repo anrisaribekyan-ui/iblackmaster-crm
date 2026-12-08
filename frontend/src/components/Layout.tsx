@@ -2,6 +2,7 @@ import { Suspense, useEffect, useRef, useState, type FormEvent } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate, useNavigationType } from 'react-router-dom'
 import { api } from '../api/client'
 import { useAuth } from '../auth'
+import RetrospectiveMode from './RetrospectiveMode'
 import ChangePasswordModal from './ChangePasswordModal'
 import Icon from './icons'
 import InstallApp from './InstallApp'
@@ -267,6 +268,7 @@ export default function Layout() {
             ?
           </button>
         </header>
+        {me?.is_owner && <RetrospectiveMode />}
         {showTip && tip && <PageTip tip={tip} onClose={() => setForcedTip(null)} onTour={() => setTourOpen(true)} />}
         <Suspense fallback={<Skeleton className="py-6" />}>
           <div key={location.pathname.split('/').slice(0, 2).join('/')} className="ui-fade">

@@ -25,7 +25,7 @@ type Line = {
 type Top = { key: string; nomenclature_id: number | null; name: string; is_work: boolean; price: string; purchase_price: string; count: number; stock: string | null }
 type PayOption = { id: string; registerId: number; isBank: boolean; label: string }
 type Payment = { cash_register_id: string; amount: string; is_bank: boolean }
-type SaleRow = { id: number; number: string; date: string; total_price: string; paid: string; counteragent: string | null; seller: string | null }
+type SaleRow = { id: number; number: string; date: string; created_at?: string; retrospective?: boolean; total_price: string; paid: string; counteragent: string | null; seller: string | null }
 type SaleDetail = SaleRow & {
   salary?: { employee: string; kind: string; amount: string; details: { base?: string; from?: number | string; percent?: number | string } | null }[]
   positions: { id: number; name: string; is_work: boolean; quantity: string; sold_price: string; returned_quantity: string }[]
@@ -505,7 +505,7 @@ export default function SalesPage() {
               {history.map((s) => (
                 <tr key={s.id} className="cursor-pointer border-t border-line-soft hover:bg-canvas" onClick={() => void api.get<SaleDetail>(`/sales/${s.id}`).then(setViewing)}>
                   <td className="px-3 py-2 font-medium text-accent">{s.number}</td>
-                  <td className="px-3 py-2 whitespace-nowrap">{formatDateTime(s.date)}</td>
+                  <td className="px-3 py-2 whitespace-nowrap">{formatDateTime(s.date)}{s.retrospective && <small className="block whitespace-normal font-medium text-amber-600">Задним числом{s.created_at ? ` · внесено ${formatDateTime(s.created_at)}` : ''}</small>}</td>
                   <td className="hidden px-3 py-2 sm:table-cell">{s.counteragent ?? '—'}</td>
                   <td className="hidden px-3 py-2 sm:table-cell">{s.seller ?? '—'}</td>
                   <td className="px-3 py-2 text-right num">{money(s.total_price)}</td>
@@ -792,7 +792,7 @@ function SaleModal({ sale, registers, canReturn, canChangePay, onClose, onReturn
 
   return (
     <Modal title={`Чек ${sale.number}`} onClose={onClose}>
-      <p className="mb-3 text-sm text-muted">{formatDateTime(sale.date)}{sale.counteragent ? ` · ${sale.counteragent}` : ''}</p>
+      <p className="mb-3 text-sm text-muted">{formatDateTime(sale.date)}{sale.retrospective && <span className="block font-medium text-amber-600">Внесено задним числом{sale.created_at ? ` · ${formatDateTime(sale.created_at)}` : ''}</span>}{sale.counteragent ? ` · ${sale.counteragent}` : ''}</p>
       <table className="mb-3 w-full text-sm">
         <thead className="text-xs text-muted"><tr><th className="py-1 text-left font-medium">Позиция</th><th className="py-1 text-right font-medium">Кол-во</th><th className="py-1 text-right font-medium">Цена</th>{returning && <th className="py-1 text-right font-medium">Вернуть</th>}</tr></thead>
         <tbody>

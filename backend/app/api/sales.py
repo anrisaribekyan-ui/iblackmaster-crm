@@ -288,6 +288,8 @@ def list_sales(db: DbSession, me: CurrentEmployee, location_id: int | None = Non
                 "id": r.id,
                 "number": r.number,
                 "date": r.date,
+                "created_at": r.created_at,
+                "retrospective": "Внесено задним числом" in (r.note or ""),
                 "location_id": r.location_id,
                 "total_price": r.total_price,
                 "paid": r.paid,
@@ -326,6 +328,8 @@ def get_sale(sale_id: int, db: DbSession, me: CurrentEmployee):
         "id": sale.id,
         "number": sale.number,
         "date": sale.date,
+        "created_at": sale.created_at,
+        "retrospective": "Внесено задним числом" in (sale.note or ""),
         "salary": [
             {"employee": e.short_name, "kind": ev.kind, "amount": ev.amount, "details": ev.details}
             for ev, e in salary_rows

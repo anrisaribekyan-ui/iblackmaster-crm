@@ -13,6 +13,8 @@ type CashItem = { id: number; name: string }
 type Transaction = {
   id: number
   date: string
+  created_at?: string
+  retrospective?: boolean
   cash_register_id: number
   cash_register_name: string | null
   cash_item_id: number
@@ -224,7 +226,7 @@ export default function FinanceTransactionsPage() {
                       const linked = transaction.order_id !== null || transaction.sale_id !== null || transaction.stock_document_id !== null
                       return (
                         <tr key={transaction.id} className={transaction.is_deleted ? 'text-muted line-through decoration-muted/70 [&_button]:no-underline' : ''}>
-                          <td className="whitespace-nowrap px-3 py-2">{formatDate(transaction.date)}</td>
+                          <td className="whitespace-nowrap px-3 py-2">{formatDate(transaction.date)}{transaction.retrospective && <small className="block whitespace-normal font-medium text-amber-600">Задним числом{transaction.created_at ? ` · внесено ${formatDate(transaction.created_at)}` : ''}</small>}</td>
                           <td className="hidden px-3 py-2 md:table-cell">{transaction.cash_register_name ?? 'Касса'}<small className="block text-xs text-muted">{shortLocation(locationLabel(transaction.location_id))}</small></td>
                           <td className="px-3 py-2">
                             {transaction.cash_item_name ?? '—'}
