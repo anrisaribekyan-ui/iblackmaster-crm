@@ -175,6 +175,7 @@ def test_reports_profit_gross_and_net(client, auth_headers, db):
     db.add(Sale(number="S-P", date=utcnow(), location_id=order.location_id, store_id=store.id, seller_id=owner.id,
                 total_price=Decimal("500"), total_purchase=Decimal("200")))
     db.add(SalaryEvent(employee_id=owner.id, kind="workOrder", date=utcnow(), amount=Decimal("150"), location_id=order.location_id))
+    _expense(db, "Прочее", "582000", location_id=order.location_id)
     _expense(db, "Аренда тест", "100")  # общая, без точки
     _expense(db, "Комиссия тест", "20", type_="bankPercent", location_id=order.location_id)
     _expense(db, "Закупка тест", "999", type_="purchase", location_id=order.location_id)  # не расход
@@ -190,6 +191,7 @@ def test_reports_profit_gross_and_net(client, auth_headers, db):
     assert total["net"] == 900 - 150 - 100
     assert total["orders"] == 1 and total["sales"] == 1
     assert [i["name"] for i in r.json()["expense_items"]] == ["Аренда тест"]
+    assert {"name": "Прочее", "amount": 582000} in r.json()["not_counted"]
     assert all(row["key"].endswith("-01") for row in r.json()["rows"])
 
     # По одной точке общая аренда не попадает
