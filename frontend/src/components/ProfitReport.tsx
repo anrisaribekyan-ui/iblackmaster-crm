@@ -188,7 +188,7 @@ export default function ProfitReport({ range, locationId, filenameBase }: { rang
                 <Line label="− Себестоимость" value={rub(t.cost)} hint="запчасти в заказах и проданный товар по закупке" />
                 <Line label="= Валовая прибыль" value={signed(t.gross)} strong />
                 <Line label="− Зарплата" value={rub(t.salary)} hint="начисленная за период, а не выплаченная" />
-                <Line label="− Расходы по кассам" value={rub(t.expenses)} hint="то, что проведено расходом в кассах" />
+                <Line label="− Расходы по кассам" value={rub(t.expenses)} hint="учитываемые расходы по кассам, без статьи «Прочее»" />
                 <Line label="− Налог и банковская комиссия" value={rub(t.tax)} hint={data.tax_percent ? `${data.tax_percent} % от поступлений по терминалу` : 'не настроен'} />
                 <Line label="− Постоянные расходы" value={rub(t.fixed)} hint="аренда, свет, уборка и др.: месячная сумма по дням периода" />
                 <Line label="− Доли от прибыли" value={rub(t.share)} hint={data.share_items.map((i) => `${i.name} ${rub(i.amount)}`).join(', ') || 'не настроены'} />
@@ -225,7 +225,7 @@ export default function ProfitReport({ range, locationId, filenameBase }: { rang
 
           {data.not_counted.length > 0 && (
             <p className="mt-3 text-xs text-muted">
-              Не считаются расходом (движение денег, а не затраты): {data.not_counted.map((i) => `${i.name} — ${rub(i.amount)}`).join('; ')}.
+              Исключены из расчёта прибыли: {data.not_counted.map((i) => `${i.name} — ${rub(i.amount)}`).join('; ')}.
             </p>
           )}
           <div className="mt-4 flex justify-end">
