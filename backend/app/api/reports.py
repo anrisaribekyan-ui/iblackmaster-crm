@@ -448,7 +448,7 @@ def report_profit(
         if type_ == "bankPercent":
             # Исторические комиссии уже покрыты совокупной ставкой; не вычитаем повторно.
             continue
-        elif type_ in NOT_EXPENSE_TYPES or any(word in name.lower() for word in NOT_EXPENSE_NAMES):
+        elif type_ in NOT_EXPENSE_TYPES or name.strip().casefold() == "прочее" or any(word in name.lower() for word in NOT_EXPENSE_NAMES):
             skipped_items[name] += amount
         else:
             b["expenses"] += amount
