@@ -24,6 +24,7 @@ type MonthRow = {
   penalties: string
   total: string
   paid: string
+  opening_balance?: string
   to_pay: string
 }
 type EventItem = {
@@ -174,12 +175,12 @@ export default function SalaryEmployeePage() {
       penalties: acc.penalties + Number(row.penalties),
       total: acc.total + Number(row.total),
       paid: acc.paid + Number(row.paid),
-      to_pay: acc.to_pay + Number(row.to_pay),
+      to_pay: acc.to_pay + Number(row.total) - Number(row.paid),
     }),
     { salary: 0, accrued: 0, bonuses: 0, penalties: 0, total: 0, paid: 0, to_pay: 0 },
   )
 
-  const currentToPay = months?.[0]?.to_pay ?? '0'
+  const currentToPay = Math.max(0, Number(months?.[0]?.to_pay ?? 0))
   const canManual = can('bonusPenaltyRevenueSalaryAccess')
   const canChange = can('changeSalaryAccess')
   const canPayout = can('cashSalaryAccess')
@@ -197,6 +198,12 @@ export default function SalaryEmployeePage() {
         </div>
       </div>
 
+      {months?.[0] && <div className="mb-3 rounded-xl border border-line bg-surface p-3 text-sm">
+        <p>Остаток с прошлых месяцев: <b>{money(months[0].opening_balance ?? 0)}</b></p>
+        <p>Начислено за текущий месяц: <b>{money(months[0].total)}</b></p>
+        <p>Выплачено за текущий месяц: <b>{money(months[0].paid)}</b></p>
+        <p className="mt-2 text-base font-semibold">{Number(months[0].to_pay) < 0 ? `Аванс: ${money(-Number(months[0].to_pay))}` : `Всего к выплате: ${money(months[0].to_pay)}`}</p>
+      </div>}
       <BalanceOnDate employeeId={id} />
 
       <nav className="mb-4 flex gap-1 tab-line">
@@ -220,13 +227,14 @@ export default function SalaryEmployeePage() {
               <thead className="border-b border-line text-muted">
                 <tr>
                   <th className="px-3 py-2 text-left font-medium">Период</th>
+                  <th className="px-3 py-2 text-right font-medium">Остаток на начало</th>
                   <th className="px-3 py-2 text-right font-medium">Оклад</th>
                   <th className="px-3 py-2 text-right font-medium">Начисления</th>
                   <th className="px-3 py-2 text-right font-medium">Бонусы</th>
                   <th className="px-3 py-2 text-right font-medium">Штрафы</th>
                   <th className="px-3 py-2 text-right font-medium">Итого</th>
                   <th className="px-3 py-2 text-right font-medium">Выплачено</th>
-                  <th className="px-3 py-2 text-right font-medium">К выплате</th>
+                  <th className="px-3 py-2 text-right font-medium">Остаток на конец</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
@@ -237,6 +245,7 @@ export default function SalaryEmployeePage() {
                     <>
                       <tr key={key} className="cursor-pointer hover:bg-canvas" onClick={() => void toggleMonth(key, row.year, row.month)}>
                         <td className="px-3 py-2">{MONTHS[row.month - 1]} {row.year}</td>
+                        <td className="num px-3 py-2 text-right">{money(row.opening_balance ?? 0)}</td>
                         <td className="num px-3 py-2 text-right">{money(row.salary)}</td>
                         <td className="num px-3 py-2 text-right">{money(row.accrued)}</td>
                         <td className="num px-3 py-2 text-right">{money(row.bonuses)}</td>
@@ -247,7 +256,7 @@ export default function SalaryEmployeePage() {
                       </tr>
                       {isOpen && (
                         <tr key={`${key}-events`}>
-                          <td colSpan={8} className="bg-canvas px-3 py-3">
+                          <td colSpan={9} className="bg-canvas px-3 py-3">
                             {events === null ? (
                               <Skeleton />
                             ) : events.length === 0 ? (
@@ -305,13 +314,14 @@ export default function SalaryEmployeePage() {
                 <tfoot className="border-t border-line font-medium">
                   <tr>
                     <td className="px-3 py-2">Итого</td>
+                    <td className="num px-3 py-2 text-right">—</td>
                     <td className="num px-3 py-2 text-right">{money(totalRow.salary)}</td>
                     <td className="num px-3 py-2 text-right">{money(totalRow.accrued)}</td>
                     <td className="num px-3 py-2 text-right">{money(totalRow.bonuses)}</td>
                     <td className="num px-3 py-2 text-right">{money(totalRow.penalties)}</td>
                     <td className="num px-3 py-2 text-right">{money(totalRow.total)}</td>
                     <td className="num px-3 py-2 text-right">{money(totalRow.paid)}</td>
-                    <td className="num px-3 py-2 text-right">{money(totalRow.to_pay)}</td>
+                    <td className="num px-3 py-2 text-right">{money(months?.[0]?.to_pay ?? totalRow.to_pay)}</td>
                   </tr>
                 </tfoot>
               )}
@@ -355,7 +365,7 @@ export default function SalaryEmployeePage() {
               </select>
             </label>
             <label className="grid gap-1 text-sm text-muted">Сумма
-              <input className={inputClass} name="amount" type="number" step="1" required defaultValue={currentToPay} />
+              <input className={inputClass} name="amount" type="number" step="1" min="1" required defaultValue={currentToPay || ''} />
             </label>
             <label className="grid gap-1 text-sm text-muted">Тип средств
               <select className={inputClass} name="is_bank" defaultValue="false">
