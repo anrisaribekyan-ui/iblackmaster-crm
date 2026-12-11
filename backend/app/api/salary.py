@@ -121,6 +121,14 @@ def _sums(db: DbSession, employee_id: int, start: datetime, end: datetime, locat
     }
 
 
+def _monthly_sums(db: DbSession, employee_id: int, start: datetime, end: datetime, location_id: int | None) -> dict:
+    """Начисления и выплаты периода отдельно, остаток — накопительно."""
+    row = _sums(db, employee_id, start, end, location_id)
+    opening = _sums(db, employee_id, datetime(2000, 1, 1, tzinfo=MSK), start, location_id)["to_pay"]
+    return {**row, "opening_balance": opening, "period_balance": row["to_pay"],
+            "to_pay": opening + row["to_pay"]}
+
+
 # --- Сводка и история --------------------------------------------------------------
 
 
@@ -161,13 +169,14 @@ def my_earnings(db: DbSession, me: CurrentEmployee):
         end = start + timedelta(days=1)
         week.append({"date": start.date().isoformat(), "amount": sum((e.amount for e in events if start <= local(e.date) < end), Decimal("0"))})
 
-    month = _sums(db, me.id, month_start, month_end, None)
+    month = _monthly_sums(db, me.id, month_start, month_end, None)
     return {
         "today": sum((e.amount for e in today), Decimal("0")),
         "today_items": sorted(by_order.values(), key=lambda r: r["amount"], reverse=True),
         "week": week,
         "month": month["total"],
         "month_paid": month["paid"],
+        "month_opening_balance": month["opening_balance"],
         "month_to_pay": month["to_pay"],
     }
 
@@ -184,7 +193,7 @@ def salary_summary(
     start, end = month_bounds(year, month)
     rows = []
     for employee in visible_employees(db, me):
-        rows.append({"employee_id": employee.id, "name": employee.name, **_sums(db, employee.id, start, end, location_id)})
+        rows.append({"employee_id": employee.id, "name": employee.name, **_monthly_sums(db, employee.id, start, end, location_id)})
     return {"items": rows, "total": sum((r["total"] for r in rows), Decimal("0")), "to_pay": sum((r["to_pay"] for r in rows), Decimal("0"))}
 
 
@@ -200,7 +209,12 @@ def salary_balance(employee_id: int, db: DbSession, me: CurrentEmployee, on: dat
 def salary_months(employee_id: int, db: DbSession, me: CurrentEmployee, location_id: int | None = None):
     """Помесячная история сотрудника: оклад, начисления, бонусы, штрафы, итого, выплачено, к выплате."""
     check_employee(db, me, employee_id)
-    first = db.scalar(select(func.min(SalaryEvent.date)).where(SalaryEvent.employee_id == employee_id))
+    first_event = db.scalar(select(func.min(SalaryEvent.date)).where(SalaryEvent.employee_id == employee_id))
+    salary_item = money.get_system_item(db, CashItemType.SALARY)
+    first_payout = db.scalar(select(func.min(Transaction.date)).where(
+        Transaction.employee_id == employee_id, Transaction.cash_item_id == salary_item.id,
+        Transaction.is_deleted.is_(False)))
+    first = min((d for d in (first_event, first_payout) if d is not None), default=None)
     now = utcnow().astimezone(MSK)
     if first is None:
         first = now
@@ -209,7 +223,7 @@ def salary_months(employee_id: int, db: DbSession, me: CurrentEmployee, location
     rows = []
     while (year, month) >= (first.year, first.month):
         start, end = month_bounds(year, month)
-        rows.append({"year": year, "month": month, **_sums(db, employee_id, start, end, location_id)})
+        rows.append({"year": year, "month": month, **_monthly_sums(db, employee_id, start, end, location_id)})
         year, month = (year - 1, 12) if month == 1 else (year, month - 1)
     return rows
 

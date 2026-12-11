@@ -14,6 +14,7 @@ type SummaryRow = {
   penalties: string
   total: string
   paid: string
+  opening_balance?: string
   to_pay: string
 }
 type Summary = { items: SummaryRow[]; total: string; to_pay: string }
@@ -70,6 +71,7 @@ export default function SalaryPage() {
     setMonth(m)
   }
 
+  const openingTotal = summary?.items.reduce((sum, row) => sum + Number(row.opening_balance ?? 0), 0) ?? 0
   const totalPaid = summary?.items.reduce((sum, row) => sum + Number(row.paid), 0) ?? 0
 
   return (
@@ -98,15 +100,17 @@ export default function SalaryPage() {
             <thead className="border-b border-line text-muted">
               <tr>
                 <th className="px-3 py-2 text-left font-medium">Сотрудник</th>
+                <th className="px-3 py-2 text-right font-medium">Остаток на начало</th>
                 <th className="px-3 py-2 text-right font-medium">Начислено</th>
                 <th className="px-3 py-2 text-right font-medium">Выплачено</th>
-                <th className="px-3 py-2 text-right font-medium">К выплате</th>
+                <th className="px-3 py-2 text-right font-medium">Общий остаток</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
               {summary.items.map((row) => (
                 <tr key={row.employee_id} className="cursor-pointer hover:bg-canvas" onClick={() => navigate(`/finance/salary/${row.employee_id}`)}>
                   <td className="px-3 py-2">{row.name}</td>
+                  <td className="num px-3 py-2 text-right">{money(row.opening_balance ?? 0)}</td>
                   <td className="num px-3 py-2 text-right">{money(row.total)}</td>
                   <td className="num px-3 py-2 text-right">{money(row.paid)}</td>
                   <td className={`num px-3 py-2 text-right font-medium ${Number(row.to_pay) < 0 ? 'text-danger' : ''}`}>{money(row.to_pay)}</td>
@@ -116,6 +120,7 @@ export default function SalaryPage() {
             <tfoot className="border-t border-line font-medium">
               <tr>
                 <td className="px-3 py-2">Итого</td>
+                <td className="num px-3 py-2 text-right">{money(openingTotal)}</td>
                 <td className="num px-3 py-2 text-right">{money(summary.total)}</td>
                 <td className="num px-3 py-2 text-right">{money(totalPaid)}</td>
                 <td className={`num px-3 py-2 text-right ${Number(summary.to_pay) < 0 ? 'text-danger' : ''}`}>{money(summary.to_pay)}</td>
