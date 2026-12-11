@@ -8,6 +8,7 @@ type Earnings = {
   week: { date: string; amount: number }[]
   month: number
   month_paid: number
+  month_opening_balance?: number
   month_to_pay: number
 }
 
@@ -24,7 +25,7 @@ export default function MyEarnings() {
   }, [])
 
   // Нет ни одного начисления за месяц (владелец без правил зарплаты) — плитка не нужна
-  if (!data || (Number(data.month) === 0 && Number(data.today) === 0 && data.week.every((d) => Number(d.amount) === 0))) return null
+  if (!data || (Number(data.month_to_pay) === 0 && Number(data.month) === 0 && Number(data.today) === 0 && data.week.every((d) => Number(d.amount) === 0))) return null
 
   const max = Math.max(1, ...data.week.map((d) => Number(d.amount)))
   return (
@@ -39,8 +40,9 @@ export default function MyEarnings() {
           <p className="mt-1 text-xl font-semibold tabular-nums">{rub(data.month)}</p>
         </div>
         <div>
-          <p className="text-sm text-muted">К выплате</p>
-          <p className="mt-1 text-xl font-semibold tabular-nums">{rub(data.month_to_pay)}</p>
+          <p className="text-sm text-muted">{Number(data.month_to_pay) < 0 ? 'Аванс' : 'Всего к выплате'}</p>
+          <p className="mt-1 text-xl font-semibold tabular-nums">{rub(Math.abs(Number(data.month_to_pay)))}</p>
+          {Number(data.month_opening_balance ?? 0) !== 0 && <p className="text-xs text-muted">Перенос: {rub(data.month_opening_balance ?? 0)}</p>}
         </div>
         <div className="ml-auto flex h-14 items-end gap-1.5" aria-label="Заработок за 7 дней">
           {data.week.map((d, i) => {
