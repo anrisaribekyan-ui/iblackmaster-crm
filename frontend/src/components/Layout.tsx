@@ -218,6 +218,7 @@ export default function Layout() {
             )
           })}
         </nav>
+        <IdeaButton desktop />
         <InstallApp />
         <div className="mx-2.5 mb-1.5 flex items-center gap-1">
           <ThemeSwitch />

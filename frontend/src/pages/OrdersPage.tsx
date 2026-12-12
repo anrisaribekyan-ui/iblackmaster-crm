@@ -573,6 +573,11 @@ export default function OrdersPage() {
           </div>
         </Modal>
       )}
+      {desktop && data && <nav aria-label="Страницы заказов сверху" className="relative mb-3 flex flex-wrap items-center justify-end gap-2 rounded-lg border border-line bg-surface p-2 text-sm">
+        {currentPage > 1 ? <Link to={pageHref(currentPage - 1)} className={btn("secondary", "sm")}>Назад</Link> : <button type="button" disabled className={btn("secondary", "sm")}>Назад</button>}
+        <span>Страница {currentPage} из {pageCount.toLocaleString("ru-RU")}</span>
+        {currentPage < pageCount ? <Link to={pageHref(currentPage + 1)} className={btn("primary", "sm")}>Далее</Link> : <button type="button" disabled className={btn("secondary", "sm")}>Далее</button>}
+      </nav>}
       {error && <p role="alert" className="mb-3 rounded-md border border-danger bg-danger-soft p-3 text-danger">{error}</p>}
       {loading && data === null ? (
         <ListSkeleton rows={desktop ? 14 : 6} rowHeight={desktop ? 44 : 96} />
