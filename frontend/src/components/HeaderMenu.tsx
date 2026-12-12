@@ -20,8 +20,15 @@ export default function HeaderMenu({ label, width = 256, children }: { label: st
       if (event.key === 'Escape' || event.key === 'Tab') { setOpen(false); button.current?.focus() }
       else arrowNav(event, menu.current, 'a, button')
     }
+    const onOutside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !button.current?.contains(event.target) && !menu.current?.contains(event.target)) setOpen(false)
+    }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    document.addEventListener('pointerdown', onOutside, true)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      document.removeEventListener('pointerdown', onOutside, true)
+    }
   }, [open])
 
   const toggle = () => {
@@ -38,7 +45,6 @@ export default function HeaderMenu({ label, width = 256, children }: { label: st
       <button ref={button} type="button" aria-haspopup="menu" aria-expanded={open} className="cursor-pointer whitespace-nowrap rounded-lg px-3 py-1.5 text-sm max-md:min-h-11 text-white/80 transition-colors hover:bg-white/10 hover:text-white" onClick={toggle}>{label}</button>
       {open && createPortal(
         <>
-          <div className="fixed inset-0 z-[1000]" onClick={() => setOpen(false)} aria-hidden />
           <div ref={menu} role="menu" aria-label={label} className="quick-menu bg-surface fixed z-[1001] flex flex-col rounded-lg border border-line p-1 text-ink shadow-[var(--shadow-pop)]" style={{ top: pos.top, left: pos.left, width: Math.min(width, window.innerWidth - 16), maxHeight: window.innerHeight - pos.top - 8, overflowY: 'auto' }}>
             {children(() => setOpen(false))}
           </div>
