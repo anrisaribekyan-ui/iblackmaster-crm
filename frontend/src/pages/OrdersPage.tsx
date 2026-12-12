@@ -1,6 +1,6 @@
 import { useCurrentLocation } from '../currentLocation'
 import LocationSwitcher from '../components/LocationSwitcher'
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useRowLink } from '../components/rowLink'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api, ApiError } from '../api/client'
@@ -89,6 +89,8 @@ export default function OrdersPage() {
   const { can } = useAuth()
   const [searchParams, setSearchParams] = useSearchParams()
   const [data, setData] = useState<OrderList | null>(null)
+  const requestId = useRef(0)
+  const activeQuery = useRef('')
   const [statusGroups, setStatusGroups] = useState<StatusGroup[]>([])
   const [orderTypes, setOrderTypes] = useState<OrderType[]>([])
   const [masters, setMasters] = useState<Employee[]>([])
@@ -133,7 +135,13 @@ export default function OrdersPage() {
   useEffect(() => {
     try { localStorage.setItem('orders:tab', currentTab) } catch { /* приватный режим */ }
   }, [currentTab])
-  const currentPage = Math.max(1, Number(searchParams.get('page') ?? '1'))
+  const rawPage = Number(searchParams.get('page') ?? '1')
+  const currentPage = Number.isSafeInteger(rawPage) && rawPage > 0 ? rawPage : 1
+  const pageHref = (page: number) => {
+    const next = new URLSearchParams(searchParams)
+    next.set('page', String(page))
+    return `?${next.toString()}`
+  }
 
   const setParam = (key: string, value: string) => {
     setSearchParams((current) => {
@@ -163,20 +171,23 @@ export default function OrdersPage() {
   }, [])
 
   const loadOrders = useCallback(async () => {
+    if (activeQuery.current !== queryString) return
+    const id = ++requestId.current
     const cached = listCache.get(queryString)
-    if (cached) setData(cached)
+    setData(cached ?? null)
     setLoading(!cached) // есть сохранённый список — без «Загрузка…», обновим тихо
     setError('')
     try {
       const params = new URLSearchParams(queryString)
       const fresh = await api.get<OrderList>(`/orders?${params.toString()}`)
       listCache.set(queryString, fresh)
-      setData(fresh)
+      if (id === requestId.current && activeQuery.current === queryString) setData(fresh)
     } catch (e) {
+      if (id !== requestId.current || activeQuery.current !== queryString) return
       setError(e instanceof ApiError ? e.message : 'Не удалось загрузить список заказов')
       setData(null)
     } finally {
-      setLoading(false)
+      if (id === requestId.current && activeQuery.current === queryString) setLoading(false)
     }
   }, [queryString])
 
@@ -197,9 +208,16 @@ export default function OrdersPage() {
   }, [currentLocation, desktop, data?.total])
 
   useEffect(() => {
+    activeQuery.current = queryString
     setSearch(searchParams.get('q') ?? '')
     void loadOrders()
-  }, [loadOrders, searchParams])
+    return () => { requestId.current += 1 }
+  }, [loadOrders, searchParams, queryString])
+
+  useEffect(() => {
+    window.scrollTo(0, 0)
+    document.querySelector('main')?.scrollTo(0, 0)
+  }, [currentPage])
 
   const exportCsv = async () => {
     setError('')
@@ -560,17 +578,15 @@ export default function OrdersPage() {
         <ListSkeleton rows={desktop ? 14 : 6} rowHeight={desktop ? 44 : 96} />
       ) : data === null ? (
         <Empty>Список заказов недоступен.</Empty>
-      ) : data.items.length === 0 ? (
-        <Empty>Заказов по выбранным условиям нет. Измените фильтры или создайте новый заказ.</Empty>
       ) : (
         <div className={loading ? 'opacity-60 transition-opacity' : 'transition-opacity'}>
-          {list}
-          <footer className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[13px] text-muted">
+          {data.items.length ? list : <Empty>Заказов по выбранным условиям нет. Измените фильтры или вернитесь на предыдущую страницу.</Empty>}
+          <footer className="relative z-10 mt-3 mb-4 flex flex-wrap items-center justify-between gap-2 text-[13px] text-muted">
             <span className="num">Всего: {data.total.toLocaleString('ru-RU')}</span>
             <span className="flex items-center gap-2">
-              <button disabled={currentPage <= 1} className={btn('secondary', 'sm')} onClick={() => setParam('page', String(currentPage - 1))}>Назад</button>
+              {currentPage > 1 ? <Link to={pageHref(currentPage - 1)} className={btn('secondary', 'sm', 'min-h-11')}>Назад</Link> : <button type="button" disabled className={btn('secondary', 'sm', 'min-h-11')}>Назад</button>}
               <span className="num">Страница {currentPage} из {pageCount.toLocaleString('ru-RU')}</span>
-              <button disabled={currentPage >= pageCount} className={btn('secondary', 'sm')} onClick={() => setParam('page', String(currentPage + 1))}>Далее</button>
+              {currentPage < pageCount ? <Link to={pageHref(currentPage + 1)} className={btn('secondary', 'sm', 'min-h-11')}>Далее</Link> : <button type="button" disabled className={btn('secondary', 'sm', 'min-h-11')}>Далее</button>}
             </span>
           </footer>
         </div>
