@@ -54,8 +54,24 @@ export default function QuickStatus({ status, groups, disabled, onPick }: Props)
       if (event.key === 'Escape' || event.key === 'Tab') { event.preventDefault(); setOpen(false); button.current?.focus() }
       else arrowNav(event, listRef.current, '[role="option"]')
     }
+    const onOutside = (event: PointerEvent) => {
+      if (!(event.target instanceof Node)) return
+      if (!button.current?.contains(event.target) && !listRef.current?.contains(event.target)) setOpen(false)
+    }
+    const onViewportChange = (event: Event) => {
+      if (event.target instanceof Node && listRef.current?.contains(event.target)) return
+      if (window.matchMedia('(min-width: 768px)').matches) setOpen(false)
+    }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    document.addEventListener('pointerdown', onOutside, true)
+    window.addEventListener('scroll', onViewportChange, true)
+    window.addEventListener('resize', onViewportChange)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      document.removeEventListener('pointerdown', onOutside, true)
+      window.removeEventListener('scroll', onViewportChange, true)
+      window.removeEventListener('resize', onViewportChange)
+    }
   }, [open])
 
   if (!canChange) return <StatusBadge chip name={status.name} color={status.color} sms={status.sms} />
@@ -97,7 +113,7 @@ export default function QuickStatus({ status, groups, disabled, onPick }: Props)
       </button>
       {open && createPortal(
         <>
-          <div className="fixed inset-0 z-40 bg-black/30 md:bg-transparent" onClick={(event) => { event.preventDefault(); event.stopPropagation(); setOpen(false) }} aria-hidden />
+          <div className="fixed inset-0 z-40 bg-black/30 md:hidden" onClick={(event) => { event.preventDefault(); event.stopPropagation(); setOpen(false) }} aria-hidden />
           <ul ref={listRef} role="listbox" aria-label="Выберите статус"
             style={pos && window.matchMedia('(min-width: 768px)').matches ? { top: pos.top, left: pos.left, width: 260 } : undefined}
             className="quick-menu fixed inset-x-0 bottom-0 z-50 max-h-[70vh] overflow-y-auto rounded-t-2xl border border-line bg-surface p-2 pb-[calc(env(safe-area-inset-bottom)+0.5rem)] shadow-[var(--shadow-pop)] md:inset-x-auto md:bottom-auto md:max-h-[360px] md:rounded-xl">
