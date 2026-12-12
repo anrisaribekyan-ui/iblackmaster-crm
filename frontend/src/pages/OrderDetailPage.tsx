@@ -56,6 +56,7 @@ type Position = {
   guarantee_days: number
   store_id: number | null
   salary_percent?: string | null
+  salary_fixed?: string | null
   performer_id?: number | null
   performer_name?: string | null
 }
@@ -579,11 +580,11 @@ export default function OrderDetailPage() {
       'Не удалось сменить исполнителя',
     )
   }
-  const editPositionSalary = async (position: Position, percent: string) => {
+  const editPositionSalary = async (position: Position, amount: string, mode: 'percent' | 'fixed') => {
     if (!detail) return
     await run(
-      () => api.put(`/orders/${detail.order.id}/positions/${position.id}`, percent.trim() === '' ? { reset_salary_percent: true } : { salary_percent: percent.replace(',', '.') }),
-      'Не удалось изменить процент зарплаты',
+      () => api.put(`/orders/${detail.order.id}/positions/${position.id}`, amount.trim() === '' ? { reset_salary_percent: true } : mode === 'fixed' ? { salary_fixed: amount.replace(',', '.') } : { salary_percent: amount.replace(',', '.') }),
+      'Не удалось изменить зарплату',
     )
   }
   const editPositionCost = async (position: Position, purchasePrice: string) => {
@@ -937,7 +938,7 @@ export default function OrderDetailPage() {
                       onSavePrice={(price) => void editPositionPrice(position, price)}
                           onSaveDiscount={(d) => void editPositionDiscount(position, d)}
                       canSalary={can('changeSalaryAccess') && !isClosed}
-                      onSaveSalary={(percent) => void editPositionSalary(position, percent)}
+                      onSaveSalary={(amount, mode) => void editPositionSalary(position, amount, mode)}
                       onSaveGuarantee={(days) => void editPositionGuarantee(position, days)}
                       onOpen={() => setOpenPositionId(position.id)}
                       onDelete={() => void removePosition(position)}
@@ -946,7 +947,7 @@ export default function OrderDetailPage() {
                 </ul>
                 <div className="-mx-4 mb-4 hidden overflow-x-auto border-y border-line-soft md:block">
                   <table className="w-full min-w-[720px] text-left text-sm">
-                    <thead className="bg-head"><tr className="h-8">{[['Исполнитель', 'pl-4 text-left'], ['Кол-во', 'text-right'], ['Цена', 'text-right'], ['Скидка, ₽', 'text-right'], ...(canSeeCost ? [['Себест.', 'text-right']] : []), ['Гарантия', 'text-right'], ...(can('changeSalaryAccess') ? [['ЗП, %', 'text-right']] : []), ['Итого', 'text-right'], ...(can('marginPriceAccess') ? [['Прибыль', 'text-right']] : []), ['', 'pr-2']].map(([item, cls]) => <th key={item} scope="col" className={`px-1 font-medium ${cls}`}>{item}</th>)}</tr></thead>
+                    <thead className="bg-head"><tr className="h-8">{[['Исполнитель', 'pl-4 text-left'], ['Кол-во', 'text-right'], ['Цена', 'text-right'], ['Скидка, ₽', 'text-right'], ...(canSeeCost ? [['Себест.', 'text-right']] : []), ['Гарантия', 'text-right'], ...(can('changeSalaryAccess') ? [['ЗП, % / ₽', 'text-right']] : []), ['Итого', 'text-right'], ...(can('marginPriceAccess') ? [['Прибыль', 'text-right']] : []), ['', 'pr-2']].map(([item, cls]) => <th key={item} scope="col" className={`px-1 font-medium ${cls}`}>{item}</th>)}</tr></thead>
                     <tbody>
                       {detail.positions.map((position) => (
                         <PositionRow
@@ -964,7 +965,7 @@ export default function OrderDetailPage() {
                           onSaveCost={(cost) => void editPositionCost(position, cost)}
                           canSalary={can('changeSalaryAccess') && !isClosed}
                           showSalary={can('changeSalaryAccess')}
-                          onSaveSalary={(percent) => void editPositionSalary(position, percent)}
+                          onSaveSalary={(amount, mode) => void editPositionSalary(position, amount, mode)}
                           onSaveGuarantee={(days) => void editPositionGuarantee(position, days)}
                           onOpen={() => setOpenPositionId(position.id)}
                           onDelete={() => void removePosition(position)}
@@ -1309,13 +1310,16 @@ function PositionRow({
   onSaveGuarantee: (days: string) => void
   canSalary: boolean
   showSalary: boolean
-  onSaveSalary: (percent: string) => void
+  onSaveSalary: (amount: string, mode: 'percent' | 'fixed') => void
   onOpen: () => void
   onDelete: () => void
 }) {
   const [price, setPrice] = useState(position.price)
   useEffect(() => setPrice(position.price), [position.price])
-  const salaryNow = position.salary_percent == null ? '' : String(Number(position.salary_percent))
+  const salaryModeNow: 'percent' | 'fixed' = position.salary_fixed != null ? 'fixed' : 'percent'
+  const salaryNow = position.salary_fixed != null ? String(Number(position.salary_fixed)) : position.salary_percent == null ? '' : String(Number(position.salary_percent))
+  const [salaryMode, setSalaryMode] = useState<'percent' | 'fixed'>(salaryModeNow)
+  useEffect(() => setSalaryMode(salaryModeNow), [salaryModeNow])
   const [salary, setSalary] = useState(salaryNow)
   useEffect(() => setSalary(salaryNow), [salaryNow])
   const discountNow = String(Math.max(0, Math.round((Number(position.price) - Number(position.sold_price)) * Number(position.quantity))))
@@ -1345,7 +1349,7 @@ function PositionRow({
           : <span className="num">{position.purchase_price === null ? '—' : formatMoney(position.purchase_price)}</span>}</td>
       )}
       <td className="px-1 py-1.5 text-right">{canEdit ? <input aria-label={`Гарантия, дней: ${position.name}`} className={`${cellInput} w-[3.75rem]`} type="number" min="0" step="1" value={guarantee} title="Гарантия на позицию, дней" onChange={(event) => setGuarantee(event.target.value)} onBlur={() => { if (guarantee !== String(position.guarantee_days)) onSaveGuarantee(guarantee) }} /> : <span className="num">{position.guarantee_days}</span>}</td>
-      {showSalary && <td className="px-1 py-1.5 text-right"><input aria-label={`Процент зарплаты: ${position.name}`} className={`${cellInput} w-[4.25rem]`} inputMode="decimal" disabled={!canSalary} placeholder="авто" title="Свой процент зарплаты исполнителю за эту позицию. Пусто — по общему правилу" value={salary} onChange={(event) => setSalary(event.target.value.replace(/[^\d.,]/g, ''))} onBlur={() => { if (salary !== salaryNow) onSaveSalary(salary) }} /></td>}
+      {showSalary && <td className="px-1 py-1.5 text-right"><div className="flex items-center justify-end gap-1"><input aria-label={`Зарплата: ${position.name}`} className={`${cellInput} w-[4.25rem]`} inputMode="decimal" disabled={!canSalary} placeholder="авто" title="Пусто — по общему правилу" value={salary} onChange={(event) => setSalary(event.target.value.replace(/[^\d.,]/g, ''))} onBlur={() => { if (salary !== salaryNow || salaryMode !== salaryModeNow) onSaveSalary(salary, salaryMode) }} /><select aria-label={`Тип зарплаты: ${position.name}`} className="rounded border border-line bg-surface text-xs" disabled={!canSalary} value={salaryMode} onChange={(event) => { const mode = event.target.value as 'percent' | 'fixed'; setSalaryMode(mode); if (salary.trim()) onSaveSalary(salary, mode) }}><option value="percent">%</option><option value="fixed">₽</option></select></div></td>}
       <td className="whitespace-nowrap px-1 py-1.5 text-right font-semibold num">{formatMoney(position.total)}</td>
       {canViewMargin && <td className={`whitespace-nowrap px-1 py-1.5 text-right num ${position.margin !== null && Number(position.margin) > 0 ? 'text-success' : 'text-muted'}`}>{position.margin === null ? '—' : formatMoney(position.margin)}</td>}
       <td className="py-1.5 pl-0 pr-2 text-right">{canEdit && <button className="grid h-8 w-8 place-items-center rounded-md text-lg leading-none text-muted hover:bg-danger-soft hover:text-danger" onClick={onDelete} aria-label={`Удалить ${position.name}`} title="Удалить позицию">×</button>}</td>
@@ -1375,14 +1379,17 @@ function PositionCard({ staff, canPerformer, onSavePerformer, position, canEdit,
   staff: Employee[]
   canPerformer: boolean
   onSavePerformer: (id: string) => void
-  onSaveSalary: (percent: string) => void
+  onSaveSalary: (amount: string, mode: 'percent' | 'fixed') => void
   onSavePrice: (price: string) => void
   onSaveDiscount: (discount: string) => void
   onSaveGuarantee: (days: string) => void
   onOpen: () => void
   onDelete: () => void
 }) {
-  const salaryNow = position.salary_percent == null ? '' : String(Number(position.salary_percent))
+  const salaryModeNow: 'percent' | 'fixed' = position.salary_fixed != null ? 'fixed' : 'percent'
+  const salaryNow = position.salary_fixed != null ? String(Number(position.salary_fixed)) : position.salary_percent == null ? '' : String(Number(position.salary_percent))
+  const [salaryMode, setSalaryMode] = useState<'percent' | 'fixed'>(salaryModeNow)
+  useEffect(() => setSalaryMode(salaryModeNow), [salaryModeNow])
   const [salary, setSalary] = useState(salaryNow)
   useEffect(() => setSalary(salaryNow), [salaryNow])
   const [price, setPrice] = useState(position.price)
@@ -1422,9 +1429,10 @@ function PositionCard({ staff, canPerformer, onSavePerformer, position, canEdit,
           <input className="h-9 w-20 rounded-md border border-line bg-surface px-2 text-right text-sm text-ink num" inputMode="numeric" value={guarantee}
             onChange={(event) => setGuarantee(event.target.value.replace(/[^\d]/g, ''))} onBlur={() => { if (guarantee !== String(position.guarantee_days)) onSaveGuarantee(guarantee) }} />
           {canSalary && <>
-            ЗП, %
+            ЗП
             <input className="h-9 w-24 rounded-md border border-line bg-surface px-2 text-right text-sm text-ink num" inputMode="decimal" placeholder="по правилу" value={salary}
-              onChange={(event) => setSalary(event.target.value.replace(/[^\d.,]/g, ''))} onBlur={() => { if (salary !== salaryNow) onSaveSalary(salary) }} />
+              onChange={(event) => setSalary(event.target.value.replace(/[^\d.,]/g, ''))} onBlur={() => { if (salary !== salaryNow || salaryMode !== salaryModeNow) onSaveSalary(salary, salaryMode) }} />
+            <select className="h-9 rounded-md border border-line bg-surface px-1 text-sm" value={salaryMode} onChange={(event) => { const mode = event.target.value as 'percent' | 'fixed'; setSalaryMode(mode); if (salary.trim()) onSaveSalary(salary, mode) }}><option value="percent">%</option><option value="fixed">₽</option></select>
           </>}
         </label>
       )}

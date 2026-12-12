@@ -157,6 +157,11 @@ def recalc_order(db: Session, order: Order) -> None:
         date = _reached(order, rule.accrue_on)
         if date is None:
             continue
+        if position.salary_fixed is not None:
+            amount = _rub(Decimal(str(position.salary_fixed)))
+            details = {"base": "fixed", "base_value": str(amount), "from": 0, "value": str(amount), "value_type": "fixed", "own": True}
+            add(position.performer_id, kind, rule, amount, details, date, position)
+            continue
         if position.salary_percent is not None:  # свой процент на позицию вместо общего правила
             own = Decimal(str(position.salary_percent))
             base = _position_base(rule, position, ratio)
