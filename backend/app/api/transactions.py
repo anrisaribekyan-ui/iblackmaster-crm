@@ -3,11 +3,12 @@ from decimal import Decimal
 
 from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import func, or_, select
+from sqlalchemy import case, func, or_, select
 
 from app.api.deps import CurrentEmployee, DbSession, check_location, has_permission, location_ids, require
 from app.errors import BusinessError, Forbidden, NotFound
 from app.models import CashItem, CashRegister, Employee, Order, Sale, Transaction
+from app.models.finance import CashItemType
 from app.services import money
 
 router = APIRouter(tags=["Финансы"])
@@ -52,6 +53,8 @@ class TransactionPage(BaseModel):
     items: list[dict]
     total: int
     page: int
+    income: Decimal
+    expense: Decimal
 
 
 def validate_register(db: DbSession, me: CurrentEmployee, register_id: int) -> CashRegister:
@@ -105,6 +108,7 @@ def list_transactions(
     cash_register_id: int | None = None,
     location_id: int | None = None,
     cash_item_id: int | None = None,
+    is_income: bool | None = None,
     date_from: date | None = None,
     date_to: date | None = None,
     deleted: bool = False,
@@ -128,13 +132,25 @@ def list_transactions(
         query = query.where(Transaction.cash_register_id == cash_register_id)
     if cash_item_id is not None:
         query = query.where(Transaction.cash_item_id == cash_item_id)
+    if is_income is not None:
+        query = query.where(Transaction.is_income.is_(is_income))
     if date_from is not None:
         query = query.where(Transaction.date >= datetime.combine(date_from, time.min, tzinfo=timezone.utc))
     if date_to is not None:
         query = query.where(Transaction.date < datetime.combine(date_to, time.max, tzinfo=timezone.utc))
     total = db.scalar(query.order_by(None).with_only_columns(func.count(Transaction.id))) or 0
+    # Totals cover all matching active rows, not just the current page.
+    summary = query.order_by(None).where(Transaction.is_deleted.is_(False))
+    if location_id is None and cash_register_id is None:
+        summary = summary.where(~Transaction.cash_item.has(CashItem.type.in_(
+            [CashItemType.MOVE_TO, CashItemType.MOVE_FROM]
+        )))
+    income, expense = db.execute(summary.with_only_columns(
+        func.coalesce(func.sum(case((Transaction.is_income.is_(True), Transaction.amount), else_=0)), 0),
+        func.coalesce(func.sum(case((Transaction.is_income.is_(False), Transaction.amount), else_=0)), 0),
+    )).one()
     items = db.scalars(query.offset((page - 1) * 50).limit(50)).all()
-    return TransactionPage(items=[transaction_dict(db, item) for item in items], total=total, page=page)
+    return TransactionPage(items=[transaction_dict(db, item) for item in items], total=total, page=page, income=income, expense=expense)
 
 
 @router.post("/transactions", dependencies=[Depends(require("operationCashRegisterAccess"))])
