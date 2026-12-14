@@ -31,6 +31,7 @@ from app.api import (
     devices,
     how_knows,
     ideas,
+    repair_prices,
     panic,
     part_requests,
     locations,
@@ -157,6 +158,7 @@ app.include_router(sales.router, prefix="/api")
 app.include_router(tasks.router, prefix="/api")
 app.include_router(day_notes.router, prefix="/api")
 app.include_router(ideas.router, prefix="/api")
+app.include_router(repair_prices.router, prefix="/api")
 app.include_router(panic.router, prefix="/api")
 app.include_router(part_requests.router, prefix="/api")
 app.include_router(transactions.router, prefix="/api")
