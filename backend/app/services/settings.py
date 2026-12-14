@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.models import AppSetting
 
 DEFAULTS: dict[str, dict] = {
+    "repair_prices": {"items": []},
     # Готовые, но не забранные аппараты (ТЗ этап 3, E1)
     "forgotten": {
         "list_days": 14,  # с какого дня аппарат считается «забытым» в списке и на плитке
