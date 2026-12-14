@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { stripWorkbookMedia } from '../src/api/priceWorkbook.ts'
+
+// ZIP fixtures generated with Python zipfile, including a ZIP comment,
+// two media entries between data files, and deflated worksheet contents.
+const original = Buffer.from('UEsDBBQAAAAIAAAAIVw/NcOzEgAAABUAAAAYAAAAeGwvd29ya3NoZWV0cy9zaGVldDEueG1ssynOSE0tsSsoykxOLbbRh/AAUEsDBBQAAAAIAAAAIVwWH0KwDAAAAHAAAAATAAAAeGwvbWVkaWEvaW1hZ2UxLmpwZyvITC4pLUotoBcFAFBLAwQUAAAACAAAACFcfAGAnxMAAAAYAAAAFAAAAHhsL3NoYXJlZFN0cmluZ3MueG1ssykuKcrMSy+2M7SwNDCw0YdxAVBLAwQUAAAACAAAACFcHlPSFBEAAAAPAAAAEwAAAHhsL21lZGlhL2ltYWdlMi5wbmdLzMsvyUgtUijITC4pLUoFAFBLAwQUAAAACAAAACFcmHcp7QsAAAAJAAAADQAAAHhsL3N0eWxlcy54bWyzKS6pzEkt1rcDAFBLAQIUAxQAAAAIAAAAIVw/NcOzEgAAABUAAAAYAAAAAAAAAAAAAACAAQAAAAB4bC93b3Jrc2hlZXRzL3NoZWV0MS54bWxQSwECFAMUAAAACAAAACFcFh9CsAwAAABwAAAAEwAAAAAAAAAAAAAAgAFIAAAAeGwvbWVkaWEvaW1hZ2UxLmpwZ1BLAQIUAxQAAAAIAAAAIVx8AYCfEwAAABgAAAAUAAAAAAAAAAAAAACAAYUAAAB4bC9zaGFyZWRTdHJpbmdzLnhtbFBLAQIUAxQAAAAIAAAAIVweU9IUEQAAAA8AAAATAAAAAAAAAAAAAACAAcoAAAB4bC9tZWRpYS9pbWFnZTIucG5nUEsBAhQDFAAAAAgAAAAhXJh3Ke0LAAAACQAAAA0AAAAAAAAAAAAAAIABDAEAAHhsL3N0eWxlcy54bWxQSwUGAAAAAAUABQBFAQAAQgEAAAoAcHJpY2UgdGVzdA==','base64')
+const stripped = Buffer.from('UEsDBBQAAAAIAAAAIVw/NcOzEgAAABUAAAAYAAAAeGwvd29ya3NoZWV0cy9zaGVldDEueG1ssynOSE0tsSsoykxOLbbRh/AAUEsDBBQAAAAIAAAAIVx8AYCfEwAAABgAAAAUAAAAeGwvc2hhcmVkU3RyaW5ncy54bWyzKS4pysxLL7YztLA0MLDRh3EBUEsDBBQAAAAIAAAAIVyYdyntCwAAAAkAAAANAAAAeGwvc3R5bGVzLnhtbLMpLqnMSS3WtwMAUEsBAhQDFAAAAAgAAAAhXD81w7MSAAAAFQAAABgAAAAAAAAAAAAAAIABAAAAAHhsL3dvcmtzaGVldHMvc2hlZXQxLnhtbFBLAQIUAxQAAAAIAAAAIVx8AYCfEwAAABgAAAAUAAAAAAAAAAAAAACAAUgAAAB4bC9zaGFyZWRTdHJpbmdzLnhtbFBLAQIUAxQAAAAIAAAAIVyYdyntCwAAAAkAAAANAAAAAAAAAAAAAACAAY0AAAB4bC9zdHlsZXMueG1sUEsFBgAAAAADAAMAwwAAAMMAAAAKAHByaWNlIHRlc3Q=','base64')
+const exactBuffer = b => b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength)
+
+test('removing pictures preserves the compressed data and produces an identical valid ZIP', () => {
+  const result = stripWorkbookMedia(exactBuffer(original))
+  assert.ok(result)
+  assert.deepEqual(Buffer.from(result), stripped)
+})
+test('no pictures, non-ZIP and truncated input fall back to original upload', () => {
+  assert.equal(stripWorkbookMedia(exactBuffer(stripped)),null)
+  assert.equal(stripWorkbookMedia(new ArrayBuffer(15)),null)
+  assert.equal(stripWorkbookMedia(exactBuffer(original.subarray(0, original.length-8))),null)
+})
