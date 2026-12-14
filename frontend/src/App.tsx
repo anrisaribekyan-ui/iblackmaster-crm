@@ -39,6 +39,7 @@ const SalaryPage = lazy(() => import('./pages/finance/SalaryPage'))
 const SalaryEmployeePage = lazy(() => import('./pages/finance/SalaryEmployeePage'))
 const CashItemsPage = lazy(() => import('./pages/compendiums/CashItemsPage'))
 const DataTransferPage = lazy(() => import('./pages/DataTransferPage'))
+const RepairPricesPage = lazy(() => import('./pages/RepairPricesPage'))
 const IdeasPage = lazy(() => import('./pages/IdeasPage'))
 const DayNotePage = lazy(() => import('./pages/DayNotePage'))
 const SalesPage = lazy(() => import('./pages/SalesPage'))
@@ -106,6 +107,7 @@ export default function App() {
             <Route path="sales" element={<SalesPage />} />
             <Route path="day" element={<DayNotePage />} />
             <Route path="panic" element={<PanicPage />} />
+            <Route path="repair-prices" element={<RepairPricesPage />} />
             <Route path="ideas" element={<IdeasPage />} />
             <Route path="transfer" element={<DataTransferPage />} />
             <Route path="store" element={<StoreLayout />}>
