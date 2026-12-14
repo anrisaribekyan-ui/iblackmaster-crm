@@ -28,6 +28,7 @@ export const MENU: { to: string; label: string; icon: string; permission?: strin
   { to: '/', icon: 'home', label: 'Главная', group: 'work' },
   { to: '/orders', icon: 'orders', label: 'Заказы', group: 'work' },
   { to: '/sales', icon: 'sales', label: 'Продажи', group: 'work' },
+  { to: '/repair-prices', icon: 'sales', label: 'Прайс-лист', group: 'work' },
   { to: '/day', icon: 'notes', label: 'Что сегодня было', group: 'money' },
   // Идеи сотрудников видит только владелец: такого права нет ни в одной роли, у владельца «можно всё»
   { to: '/ideas', icon: 'idea', label: 'Идеи для Анри', permission: 'ideasAccess', group: 'system' },
