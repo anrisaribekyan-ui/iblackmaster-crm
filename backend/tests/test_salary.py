@@ -234,3 +234,28 @@ def test_own_percent_on_position_overrides_rule(db, env):
     order_service.update_position_price(db, order, pos, env["owner"], reset_salary_percent=True)
     assert total(db, master) == Decimal("1000")
 
+
+
+def test_position_fixed_salary_overrides_percent_and_restores_rule(db, env):
+    master = env["master"]
+    rule(db, master, AccrualKind.WORK_ORDER, 50)
+    order = new_order(db, env)
+    pos = order_service.add_position(db, order, env["owner"], name="Прошивка", is_work=True, price="3000", purchase_price="1000")
+    order_service.change_status(db, order, status(db, StatusGroup.FINISH), env["owner"])
+    assert total(db, master) == Decimal("1000")
+
+    order_service.update_position_price(db, order, pos, env["owner"], salary_fixed="1500")
+    assert pos.salary_fixed == Decimal("1500")
+    assert pos.salary_percent is None
+    assert total(db, master) == Decimal("1500")
+
+    order_service.update_position_price(db, order, pos, env["owner"], salary_percent="30")
+    assert pos.salary_fixed is None
+    assert total(db, master) == Decimal("600")
+
+    order_service.update_position_price(db, order, pos, env["owner"], salary_fixed="0")
+    assert total(db, master) == Decimal("0")
+
+    order_service.update_position_price(db, order, pos, env["owner"], reset_salary_percent=True)
+    assert pos.salary_fixed is None and pos.salary_percent is None
+    assert total(db, master) == Decimal("1000")

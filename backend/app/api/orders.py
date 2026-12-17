@@ -127,6 +127,7 @@ class OrderPositionPrice(BaseModel):
     guarantee_days: int | None = Field(default=None, ge=0, le=3650)
     salary_percent: Decimal | None = Field(default=None, ge=Decimal("0"), le=Decimal("100"))
     reset_salary_percent: bool = False
+    salary_fixed: Decimal | None = Field(default=None, ge=Decimal("0"))
 
 
 class PerformerIn(BaseModel):
@@ -619,6 +620,7 @@ def get_order(order_id: int, db: DbSession, me: CurrentEmployee):
         values["performer_name"] = performer.short_name if performer else None
         if not has_permission(me, "changeSalaryAccess"):
             values["salary_percent"] = None
+            values["salary_fixed"] = None
         position_values.append(values)
 
     history = db.scalars(
@@ -852,12 +854,14 @@ def update_order_position_price(
     position = db.get(OrderPosition, position_id)
     if position is None or position.order_id != order.id:
         raise NotFound("Позиция заказа")
-    if data.price is None and data.sold_price is None and data.purchase_price is None and data.guarantee_days is None and data.salary_percent is None and not data.reset_salary_percent:
+    if data.price is None and data.sold_price is None and data.purchase_price is None and data.guarantee_days is None and data.salary_percent is None and data.salary_fixed is None and not data.reset_salary_percent:
         raise BusinessError("Укажите цену или гарантию для изменения")
     if data.purchase_price is not None and not has_permission(me, "orderPurchasePriceAccess"):
         raise Forbidden("Нет права менять себестоимость")
-    if (data.salary_percent is not None or data.reset_salary_percent) and not has_permission(me, "changeSalaryAccess"):
-        raise Forbidden("Нет права менять процент зарплаты")
+    if data.salary_percent is not None and data.salary_fixed is not None:
+        raise BusinessError("Укажите процент или фиксированную зарплату, но не оба значения")
+    if (data.salary_percent is not None or data.salary_fixed is not None or data.reset_salary_percent) and not has_permission(me, "changeSalaryAccess"):
+        raise Forbidden("Нет права менять зарплату")
     minimum = position.min_price
     if data.price is not None or data.sold_price is not None:
         target_price = data.sold_price if data.sold_price is not None else data.price
@@ -872,6 +876,7 @@ def update_order_position_price(
         purchase_price=data.purchase_price,
         guarantee_days=data.guarantee_days,
         salary_percent=data.salary_percent,
+        salary_fixed=data.salary_fixed,
         reset_salary_percent=data.reset_salary_percent,
     )
     position.min_price = minimum

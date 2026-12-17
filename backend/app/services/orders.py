@@ -192,6 +192,8 @@ POSITION_FIELD_LABELS = {
     "purchase_price": "себестоимость",
     "guarantee_days": "гарантия, дн.",
     "performer": "исполнитель",
+    "salary_percent": "зарплата, %",
+    "salary_fixed": "зарплата, ₽",
 }
 
 
@@ -209,7 +211,7 @@ def describe_position_changes(name: str, changes: list[dict], *, hide_cost: bool
 
 def update_position_price(
     db: Session, order: Order, position: OrderPosition, employee: Employee, *, price=None, sold_price=None, purchase_price=None,
-    guarantee_days: int | None = None, salary_percent=None, reset_salary_percent: bool = False,
+    guarantee_days: int | None = None, salary_percent=None, salary_fixed=None, reset_salary_percent: bool = False,
 ) -> None:
     """Меняет цену / цену со скидкой / себестоимость / гарантию. Права (minPriceAccess, orderPurchasePriceAccess) проверяет роутер.
     В истории заказа пишется, что и с какого значения на какое изменилось, и кем."""
@@ -231,10 +233,26 @@ def update_position_price(
             raise BusinessError("Гарантия не может быть отрицательной")
         record("guarantee_days", position.guarantee_days, guarantee_days)
         position.guarantee_days = guarantee_days
-    if salary_percent is not None or reset_salary_percent:
-        value = None if reset_salary_percent else Decimal(str(salary_percent))
-        record("salary_percent", position.salary_percent if position.salary_percent is not None else "по правилу", value if value is not None else "по правилу")
-        position.salary_percent = value
+    if salary_percent is not None and salary_fixed is not None:
+        raise BusinessError("Укажите процент или фиксированную зарплату")
+    if salary_percent is not None:
+        value = Decimal(str(salary_percent))
+        if not value.is_finite() or not 0 <= value <= 100:
+            raise BusinessError("Процент зарплаты должен быть от 0 до 100")
+        record("salary_percent", position.salary_percent, value)
+        record("salary_fixed", position.salary_fixed, None)
+        position.salary_percent, position.salary_fixed = value, None
+    elif salary_fixed is not None:
+        value = money.to_money(salary_fixed)
+        if not value.is_finite() or value < 0:
+            raise BusinessError("Фиксированная зарплата не может быть отрицательной")
+        record("salary_fixed", position.salary_fixed, value)
+        record("salary_percent", position.salary_percent, None)
+        position.salary_fixed, position.salary_percent = value, None
+    elif reset_salary_percent:
+        record("salary_percent", position.salary_percent, None)
+        record("salary_fixed", position.salary_fixed, None)
+        position.salary_percent, position.salary_fixed = None, None
     if price is not None:
         before_sold = position.sold_price
         record("price", position.price, money.to_money(price))
