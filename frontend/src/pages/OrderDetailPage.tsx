@@ -14,11 +14,12 @@ import OrderPhotos from '../components/OrderPhotos'
 import OrderChecklistCard, { type Signatures } from '../components/OrderChecklistCard'
 import type { ChecklistValues } from '../components/Checklist'
 import { DevicePasswordInput, parsePattern, PatternView } from '../components/PatternLock'
-import StatusBadge, { SmsTicks, statusColors, type SmsMark } from '../components/StatusBadge'
+import { SmsTicks, statusColors, type SmsMark } from '../components/StatusBadge'
 import OrderParts from '../components/OrderParts'
 import PartOrderModal, { partQuery } from '../components/PartOrder'
 import Copyable from '../components/Copyable'
 import HeaderMenu from '../components/HeaderMenu'
+import OrderHistoryTimeline from '../components/OrderHistoryTimeline'
 
 type Status = { id: number; group: string; name: string; color: string; pay_required: boolean; comment_mode: string; sms?: SmsMark }
 type StatusGroup = { group: string; title: string; statuses: Status[] }
@@ -755,6 +756,7 @@ export default function OrderDetailPage() {
               </span>
               <SmsTicks state={detail.status.sms} onDark />
             </div>
+            <a href="#order-history" onClick={(event) => { event.preventDefault(); document.getElementById('order-history')?.scrollIntoView({ block: 'start' }) }} className="mt-2 inline-flex items-center gap-2 rounded-lg border border-white/20 px-3 py-2 text-sm font-medium text-white hover:bg-white/10">История заказа <span className="rounded-full bg-white/10 px-2 text-xs">{detail.history.length}</span> ↓</a>
             <p className="mt-2 break-words text-lg text-white/90">{[str(detail.order.brand), str(detail.order.model)].filter(Boolean).join(' ') || str(detail.order.device_type) || 'Устройство не указано'}</p>
             <p className="break-words text-sm text-white/50">
               {detail.counteragent.name}{detail.counteragent.phones ? `, ${formatPhone(detail.counteragent.phones.split(',')[0])}` : ''}
@@ -1167,27 +1169,16 @@ export default function OrderDetailPage() {
             partArrived={/запчасть в наличии/i.test(detail.status?.name ?? '')}
             onSent={() => void loadDetail()}
           />
-          <section className="rounded-xl border border-line bg-surface p-4">
-            <h2 className="mb-3 font-semibold">История</h2>
-            <form onSubmit={(event) => void sendComment(event)} className="mb-3 grid gap-2">
-              <textarea className={inputClass} rows={2} value={comment} onChange={(event) => setComment(event.target.value)} placeholder="Комментарий к заказу" />
-              <button disabled={saving || !comment.trim()} className="justify-self-end rounded-md border border-line px-3 py-2 text-sm disabled:opacity-50">Добавить</button>
+          <section id="order-history" className="scroll-mt-24 rounded-xl border border-line bg-surface p-4">
+            <header className="mb-4 flex items-center justify-between gap-2">
+              <h2 className="text-lg font-bold">История заказа</h2>
+              <span className="rounded-full bg-line-soft px-2.5 py-1 text-xs text-muted">{detail.history.length}</span>
+            </header>
+            <form onSubmit={(event) => void sendComment(event)} className="mb-5 grid gap-2">
+              <textarea aria-label="Комментарий к заказу" className={inputClass} rows={2} value={comment} onChange={(event) => setComment(event.target.value)} placeholder="Комментарий к заказу" />
+              <button disabled={saving || !comment.trim()} className="justify-self-end rounded-md bg-accent px-3 py-2 text-sm font-medium text-accent-ink disabled:opacity-50">Добавить комментарий</button>
             </form>
-            {detail.history.length === 0 ? (
-              <p className="text-sm text-muted">История пока пуста.</p>
-            ) : (
-              <ol className="space-y-3">
-                {detail.history.map((item) => (
-                  <li key={item.id} className="border-l-2 border-line pl-3">
-                    <p className="font-medium">{item.title}</p>
-                    {item.status && <p className="mt-0.5"><StatusBadge name={item.status.name} color={item.status.color} /></p>}
-                    {item.text && <p className="whitespace-pre-wrap text-sm">{item.text}</p>}
-                    {typeof item.data?.retrospective_at === 'string' && <p className="text-xs font-medium text-amber-600">Внесено задним числом · дата операции {formatDate(item.data.retrospective_at)}</p>}
-                    <small className="text-muted">{item.employee_name ?? 'Система'} · {formatDate(item.created_at)}</small>
-                  </li>
-                ))}
-              </ol>
-            )}
+            <OrderHistoryTimeline items={detail.history} />
           </section>
         </aside>
       </div>
