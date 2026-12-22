@@ -526,6 +526,7 @@ def list_orders(
                 "deadline": order.deadline,
                 "manager": managers.get(order.manager_id),
                 "created_at": order.created_at,
+                "closed_at": order.closed_at,
                 "retrospective_entered_at": retrospective_created.get(order.id),
                 "order_type_id": order.order_type_id,
                 "device_type": order.device_type,

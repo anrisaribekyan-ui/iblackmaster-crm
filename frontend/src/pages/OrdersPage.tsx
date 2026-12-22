@@ -22,6 +22,7 @@ type OrderRow = {
   deadline: string | null
   manager: string | null
   created_at: string
+  closed_at: string | null
   retrospective_entered_at?: string | null
   order_type_id: number
   device_type: string | null
@@ -58,7 +59,6 @@ const DATE_TIME = new Intl.DateTimeFormat('ru-RU', { timeZone: 'Europe/Moscow', 
 const DAY_KEY = new Intl.DateTimeFormat('ru-RU', { timeZone: 'Europe/Moscow' })
 const DAY_NAME = new Intl.DateTimeFormat('ru-RU', { timeZone: 'Europe/Moscow', day: 'numeric', month: 'long', weekday: 'short' })
 const DAY_NAME_YEAR = new Intl.DateTimeFormat('ru-RU', { timeZone: 'Europe/Moscow', day: 'numeric', month: 'long', weekday: 'short', year: 'numeric' })
-const TIME = new Intl.DateTimeFormat('ru-RU', { timeZone: 'Europe/Moscow', hour: '2-digit', minute: '2-digit' })
 const MONEY = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 })
 
 function formatDate(value: string | null) {
@@ -355,8 +355,9 @@ export default function OrdersPage() {
                             ) : <p key={index} className="break-words text-xs text-muted">{formatPhone(phone)}</p>
                           })}
                           <p className={`text-xs ${overdue ? 'font-semibold text-danger' : 'text-muted'}`}>
-                            {formatDate(order.created_at)}{order.deadline ? ` · срок ${formatDate(order.deadline)}` : ''}
+                            Принят: {formatDate(order.created_at)}{order.deadline ? ` · срок ${formatDate(order.deadline)}` : ''}
                           </p>
+                          {order.closed_at && <p className="text-xs text-muted">Выдан / закрыт: {formatDate(order.closed_at)}</p>}
                         </div>
                         <div className="shrink-0 text-right">
                           {total > 0 ? (
@@ -380,7 +381,7 @@ export default function OrdersPage() {
               {/* Строка — одна линия, 44 px: заказ, статус, аппарат и неисправность, клиент, срок, деньги. Подробности — в подсказке и в карточке */}
               <table className="w-full table-fixed text-left text-sm">
                 <colgroup>
-                  <col className="w-[7.75rem]" />
+                  <col className="w-[11.5rem]" />
                   <col className="w-[14.5rem]" />
                   <col />
                   <col className="w-[11rem] xl:w-[16.5rem]" />
@@ -409,7 +410,6 @@ export default function OrdersPage() {
                     const problems = order.problems?.join(', ')
                     const { total, debt, partial } = money(order)
                     const phone = formatPhone(order.counteragent.phones?.split(',')[0])
-                    const created = ago(order.created_at)
                     return [
                       head && (
                         <tr key={`h${order.id}`} className="ui-group-head hover:!bg-canvas">
@@ -419,9 +419,9 @@ export default function OrdersPage() {
                       <tr key={order.id} {...rowLink(`/orders/${order.id}`)} className={`ui-row h-11 cursor-pointer border-t border-line-soft ${overdue && !order.is_deleted ? 'bg-danger-soft/50' : ''} ${order.is_deleted ? 'text-muted line-through decoration-placeholder [&_td]:opacity-70' : ''}`}>
                         <td className="whitespace-nowrap pl-5 pr-2">
                           <Link to={`/orders/${order.id}`} title={formatDate(order.created_at)} className={`text-[15px] font-bold hover:underline ${order.is_deleted ? 'text-muted' : 'text-accent'}`}>{order.is_urgent && !order.is_deleted && <span aria-label="Срочный заказ" title="Срочный" className="mr-1 text-danger">●</span>}{order.number}</Link>
-                          {order.is_deleted
-                            ? <Tag tone="danger" className="ml-1.5 [text-decoration:none]">удалён</Tag>
-                            : created && !created.includes(',') && <span className="ml-1.5 text-xs text-muted">{created.replace(' назад', '')}</span>}
+                          {order.is_deleted && <Tag tone="danger" className="ml-1.5 [text-decoration:none]">удалён</Tag>}
+                          <p className="text-xs text-muted">Принят: {formatDate(order.created_at)}</p>
+                          {order.closed_at && <p className="text-xs text-muted">Выдан / закрыт: {formatDate(order.closed_at)}</p>}
                           {order.retrospective_entered_at && <span className="block text-xs text-amber-600" title={`Внесено ${formatDate(order.retrospective_entered_at)}`}>Задним числом</span>}
                         </td>
                         <td className="px-2"><QuickStatus status={order.status} groups={statusGroups} onPick={(next, comment) => void quickStatus(order, next, comment)} /></td>
@@ -601,17 +601,3 @@ export default function OrdersPage() {
 }
 
 
-/** «5 мин назад», «3 ч назад», «вчера, 14:20» — для свежих заказов; старше — обычная дата (null). */
-function ago(value: string): string | null {
-  const date = new Date(value)
-  const minutes = Math.round((Date.now() - date.getTime()) / 60000)
-  if (Number.isNaN(minutes) || minutes < 0) return null
-  if (minutes < 1) return 'только что'
-  if (minutes < 60) return `${minutes} мин назад`
-  if (minutes < 12 * 60) return `${Math.round(minutes / 60)} ч назад`
-  const time = TIME.format(date)
-  const day = (d: Date) => DAY_KEY.format(d)
-  if (day(date) === day(new Date())) return `сегодня, ${time}`
-  if (day(date) === day(new Date(Date.now() - 86400000))) return `вчера, ${time}`
-  return null
-}
