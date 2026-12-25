@@ -669,7 +669,7 @@ export default function OrderCreatePage() {
 function IntakeGroup({ title, collapsible, children }: { title: string; collapsible: boolean; children: ReactNode }) {
   // Native details keeps fields mounted and preserves input and validation state.
   if (collapsible) return (
-    <details className="rounded-xl border border-line bg-surface p-4" open>
+    <details className="rounded-xl border border-line bg-surface p-4" open onInvalidCapture={(event) => { event.currentTarget.open = true }}>
       <summary className="cursor-pointer font-semibold list-none flex items-center justify-between gap-2">{title}<span className="text-xs font-normal text-muted">Дополнительно · свернуть / раскрыть</span></summary>
       <div className="mt-3">{children}</div>
     </details>

@@ -22,6 +22,7 @@ type OrderRow = {
   status: { id: number; group: Exclude<Tab, 'all' | 'open'>; name: string; color: string; sms?: SmsMark }
   deadline: string | null
   manager: string | null
+  master?: string | null
   created_at: string
   closed_at: string | null
   retrospective_entered_at?: string | null
@@ -413,7 +414,7 @@ export default function OrdersPage() {
                     <th scope="col" className="px-2 font-medium">Статус</th>
                     <th scope="col" className="px-2 font-medium">Устройство и неисправность</th>
                     <th scope="col" className="px-2 font-medium">Клиент</th>
-                    <th scope="col" className="px-2 font-medium">Срок / менеджер</th>
+                    <th scope="col" className="px-2 font-medium">Срок / ответственный</th>
                     <th scope="col" className="px-3 text-right font-medium">Сумма</th>
                   </tr>
                 </thead>
@@ -455,7 +456,7 @@ export default function OrdersPage() {
                         </td>
                         <td className="px-2 text-xs">
                           <p className={overdue ? 'font-semibold text-danger' : 'text-ink-2'}>{order.deadline ? formatDate(order.deadline).split(',')[0] : '—'}</p>
-                          <p className="truncate text-muted" title={order.manager ?? undefined}>{order.manager ?? '—'}</p>
+                          <p className="truncate text-muted" title={[order.master && `Мастер: ${order.master}`, order.manager && `Менеджер: ${order.manager}`].filter(Boolean).join(" · ")}>{order.master ?? order.manager ?? '—'}</p>
                         </td>
                         <td className="px-3 text-right num">{total > 0
                           ? <><span className="font-semibold">{formatMoney(order.total_price)}</span>
@@ -477,7 +478,7 @@ export default function OrdersPage() {
         <button className={btn('ghost', 'md', 'max-sm:hidden')} onClick={() => void exportCsv()}>Скачать CSV</button>
         {can('createOrderAccess') && <Link className={btn('primary', 'md', 'max-md:hidden')} to="/orders/new"><Icon name="plus" className="h-3.5 w-3.5" />Новый заказ</Link>}
       </PageHeader>
-      {desktop && (
+      {desktop && activeId === null && (
         <div className="mb-3.5 grid grid-cols-4 gap-3">
           <Stat label="Новые" value={data ? countOf('new').toLocaleString('ru-RU') : '—'} hint="ждут приёмки в работу" active={currentTab === 'new' && !overdueOn} onClick={() => goTab('new')} />
           <Stat label="В работе" value={data ? countOf('inWork').toLocaleString('ru-RU') : '—'} hint={data ? `отложено ${countOf('wait').toLocaleString('ru-RU')}` : undefined} active={currentTab === 'inWork' && !overdueOn} onClick={() => goTab('inWork')} />
@@ -596,7 +597,7 @@ export default function OrdersPage() {
           </div>
         </Modal>
       )}
-      {desktop && data && <nav aria-label="Страницы заказов сверху" className="relative mb-3 flex flex-wrap items-center justify-end gap-2 rounded-lg border border-line bg-surface p-2 text-sm">
+      {desktop && data && pageCount > 1 && <nav aria-label="Страницы заказов сверху" className="relative mb-3 flex flex-wrap items-center justify-end gap-2 rounded-lg border border-line bg-surface p-2 text-sm">
         {currentPage > 1 ? <Link to={pageHref(currentPage - 1)} className={btn("secondary", "sm")}>Назад</Link> : <button type="button" disabled className={btn("secondary", "sm")}>Назад</button>}
         <span>Страница {currentPage} из {pageCount.toLocaleString("ru-RU")}</span>
         {currentPage < pageCount ? <Link to={pageHref(currentPage + 1)} className={btn("primary", "sm")}>Далее</Link> : <button type="button" disabled className={btn("secondary", "sm")}>Далее</button>}

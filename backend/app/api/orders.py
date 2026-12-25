@@ -514,8 +514,8 @@ def list_orders(
             query = query.where(Order.status_id.in_(ids))
     total = db.scalar(query.with_only_columns(func.count(Order.id)).order_by(None)) or 0
     rows = db.execute(query.order_by(Order.created_at.desc(), Order.id.desc()).offset((page - 1) * 50).limit(50)).all()
-    manager_ids = {order.manager_id for order, _, _ in rows if order.manager_id}
-    managers = dict(db.execute(select(Employee.id, Employee.short_name).where(Employee.id.in_(manager_ids))).all()) if manager_ids else {}
+    employee_ids = {employee_id for order, _, _ in rows for employee_id in (order.master_id, order.manager_id) if employee_id}
+    employees = dict(db.execute(select(Employee.id, Employee.short_name).where(Employee.id.in_(employee_ids))).all()) if employee_ids else {}
     sms = status_sms(db, [order.id for order, _, _ in rows])
 
     retrospective_created = {}
@@ -531,7 +531,8 @@ def list_orders(
                 "number": order.number,
                 "status": {"id": status.id, "group": status.group, "name": status.name, "color": status.color, "sms": sms.get(order.id)},
                 "deadline": order.deadline,
-                "manager": managers.get(order.manager_id),
+                "manager": employees.get(order.manager_id),
+                "master": employees.get(order.master_id),
                 "created_at": order.created_at,
                 "closed_at": order.closed_at,
                 "retrospective_entered_at": retrospective_created.get(order.id),

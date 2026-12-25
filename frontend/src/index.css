@@ -566,7 +566,7 @@ html[data-theme="glass"][data-personal-wallpaper="true"] body {
 }
 .orders-split-list, .orders-split-detail {
   min-width: 0;
-  max-height: max(360px, calc(100dvh - 19rem));
+  max-height: max(360px, calc(100dvh - 14rem));
   overflow: auto;
   overscroll-behavior: contain;
   border: 1px solid var(--color-line);
@@ -580,3 +580,7 @@ html[data-theme="glass"][data-personal-wallpaper="true"] body {
 .order-embedded nav.tab-line { overflow-x: auto; white-space: nowrap; }
 .order-embedded .order-detail-header button, .order-embedded .order-detail-header a { flex-shrink: 0; }
 .order-detail #order-history { scroll-margin-top: 12px; }
+
+@media (min-width: 1440px) {
+  .order-embedded .order-header-body { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+}

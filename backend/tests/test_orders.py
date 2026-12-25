@@ -985,3 +985,5 @@ def test_order_quick_filters_today_and_mine(client, auth_headers, db, owner):
     assert numbers("created_today=true") == {"MINE-TODAY", "ASSIGNED-TODAY", "FOREIGN-TODAY"}
     assert numbers("mine=true") == {"MINE-TODAY", "ASSIGNED-TODAY", "MINE-YESTERDAY", "MINE-TOMORROW"}
     assert numbers("mine=true&created_today=true") == {"MINE-TODAY", "ASSIGNED-TODAY"}
+    assigned = next(item for item in client.get("/api/orders?mine=true", headers=auth_headers).json()["items"] if item["number"] == "ASSIGNED-TODAY")
+    assert assigned["master"] == owner.short_name

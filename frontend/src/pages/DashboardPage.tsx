@@ -189,8 +189,8 @@ export default function DashboardPage() {
           <Link className="shrink-0 text-sm font-medium text-accent-strong" to="/orders?tab=open">Все заказы →</Link>
         </header>
         <div className="grid grid-cols-2 divide-line-soft md:grid-cols-4 md:divide-x">
-          <Link className="px-4 py-4 hover:bg-row-hover" to="/orders?tab=inWork">
-            <p className="text-xs font-medium text-muted">В работе</p><p className="num mt-1 text-2xl font-semibold">{count(orders.in_work)}</p>
+          <Link className="px-4 py-4 hover:bg-row-hover" to="/orders?tab=open">
+            <p className="text-xs font-medium text-muted">Не выдано</p><p className="num mt-1 text-2xl font-semibold">{count(orders.in_work)}</p>
           </Link>
           <Link className="px-4 py-4 hover:bg-row-hover" to="/orders?tab=finish">
             <p className="text-xs font-medium text-muted">На выдачу</p><p className="num mt-1 text-2xl font-semibold text-success">{count(orders.ready)}</p>
@@ -204,7 +204,7 @@ export default function DashboardPage() {
         </div>
       </section>
       <ForgottenBanner locationId={locationId} />
-      <div className="mb-4">        {data.overdue !== null && (
+      <div className={data.overdue?.length ? "mb-4" : "hidden"}>        {data.overdue !== null && (
           <ChartCard title="Просроченные" subtitle={data.overdue.length ? `${data.overdue.length >= 20 ? 'Первые 20' : data.overdue.length} заказ(ов) после срока` : undefined}>
             {data.overdue.length === 0 ? (
               <p className="text-sm text-muted">Просроченных заказов нет 👍</p>

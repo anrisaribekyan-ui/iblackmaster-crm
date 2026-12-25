@@ -745,7 +745,7 @@ export default function OrderDetailPage({ previewOrderId, onDismiss, onChanged }
             )}
           </span>
         </div>
-        <div className={`grid gap-4 px-4 pb-4 pt-2 sm:px-5 ${embedded ? "" : "md:grid-cols-[minmax(0,1fr)_auto] md:items-end"}`}>
+        <div className={`order-header-body grid gap-4 px-4 pb-4 pt-2 sm:px-5 ${embedded ? "" : "md:grid-cols-[minmax(0,1fr)_auto] md:items-end"}`}>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-3">
               <h1 className={`num text-[32px] font-bold leading-none tracking-tight ${isDeleted ? 'text-white/40 line-through decoration-[#ff8a72] decoration-2' : ''}`}>{detail.order.number}</h1>
@@ -767,7 +767,7 @@ export default function OrderDetailPage({ previewOrderId, onDismiss, onChanged }
               </span>
               <SmsTicks state={detail.status.sms} onDark />
             </div>
-            <a href="#order-history" onClick={(event) => { event.preventDefault(); if (embedded) setTab('activity'); else document.getElementById('order-history')?.scrollIntoView({ block: 'start' }) }} className="mt-2 inline-flex items-center gap-2 rounded-lg border border-white/20 px-3 py-2 text-sm font-medium text-white hover:bg-white/10">История заказа <span className="rounded-full bg-white/10 px-2 text-xs">{detail.history.length}</span> ↓</a>
+            <a href="#order-history" onClick={(event) => { event.preventDefault(); if (embedded) setTab('activity'); else document.getElementById('order-history')?.scrollIntoView({ block: 'start' }) }} className={`mt-2 items-center gap-2 rounded-lg border border-white/20 px-3 py-2 text-sm font-medium text-white hover:bg-white/10 ${embedded ? "hidden" : "inline-flex"}`}>История заказа <span className="rounded-full bg-white/10 px-2 text-xs">{detail.history.length}</span> ↓</a>
             <p className="mt-2 break-words text-lg text-white/90">{[str(detail.order.brand), str(detail.order.model)].filter(Boolean).join(' ') || str(detail.order.device_type) || 'Устройство не указано'}</p>
             <p className="break-words text-sm text-white/50">
               {detail.counteragent.name}{firstPhone && <> · {digits.length >= 7 ? <a href={`tel:${dial}`} className="text-white underline underline-offset-2" aria-label={`Позвонить ${formatPhone(firstPhone)}`}>{formatPhone(firstPhone)}</a> : formatPhone(firstPhone)}</>}
