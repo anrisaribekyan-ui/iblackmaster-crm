@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import datetime, time, timedelta, timezone
 from decimal import Decimal
 
 from sqlalchemy import select
@@ -960,3 +960,28 @@ def test_change_position_performer_even_when_order_closed(client, auth_headers, 
     r = client.put(f"/api/orders/{order.id}/positions/{pos.id}/performer", json={"performer_id": owner.id}, headers=auth_headers)
     assert r.status_code == 200
     assert client.put(f"/api/orders/{order.id}/positions/{pos.id}/performer", json={"performer_id": 999999}, headers=auth_headers).status_code in (400, 404)
+
+
+def test_order_quick_filters_today_and_mine(client, auth_headers, db, owner):
+    location = db.scalars(select(Location).order_by(Location.sort)).first()
+    order_type = db.scalars(select(OrderType).order_by(OrderType.sort)).first()
+    status = db.scalars(select(OrderStatus).where(OrderStatus.group == StatusGroup.NEW)).first()
+    employee = db.scalars(select(Employee).where(Employee.is_owner.is_(False))).first()
+    customer = Counteragent(name="Быстрые фильтры")
+    db.add(customer)
+    db.flush()
+    moscow = timezone(timedelta(hours=3))
+    start = datetime.combine(datetime.now(moscow).date(), time.min, tzinfo=moscow).astimezone(timezone.utc)
+    common = dict(location=location, order_type=order_type, counteragent=customer, status=status)
+    add_order(db, owner=owner, **common, number="MINE-TODAY", created_at=start)
+    add_order(db, owner=employee, **common, number="ASSIGNED-TODAY", created_at=start, master_id=owner.id)
+    add_order(db, owner=employee, **common, number="FOREIGN-TODAY", created_at=start)
+    add_order(db, owner=owner, **common, number="MINE-YESTERDAY", created_at=start - timedelta(seconds=1))
+    add_order(db, owner=owner, **common, number="MINE-TOMORROW", created_at=start + timedelta(days=1))
+    def numbers(query):
+        response = client.get("/api/orders?" + query, headers=auth_headers)
+        assert response.status_code == 200, response.text
+        return {item["number"] for item in response.json()["items"]}
+    assert numbers("created_today=true") == {"MINE-TODAY", "ASSIGNED-TODAY", "FOREIGN-TODAY"}
+    assert numbers("mine=true") == {"MINE-TODAY", "ASSIGNED-TODAY", "MINE-YESTERDAY", "MINE-TOMORROW"}
+    assert numbers("mine=true&created_today=true") == {"MINE-TODAY", "ASSIGNED-TODAY"}

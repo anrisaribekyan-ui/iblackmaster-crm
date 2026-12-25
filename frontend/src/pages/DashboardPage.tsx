@@ -183,10 +183,46 @@ export default function DashboardPage() {
       {error && <p role="alert" className="mb-4 text-danger">{error}</p>}
 
       <QuickActions canCreate={can('createOrderAccess')} />
-      {can('reportAccess') && hasProfit && <MonthCompare locationId={locationId} />}
+      <section aria-label="Рабочая смена" className="mb-4 overflow-hidden rounded-xl border border-line bg-surface">
+        <header className="flex items-center justify-between gap-3 border-b border-line-soft px-4 py-3">
+          <div><h2 className="text-base font-semibold">Рабочая смена</h2><p className="text-xs text-muted">Что требует внимания прямо сейчас</p></div>
+          <Link className="shrink-0 text-sm font-medium text-accent-strong" to="/orders?tab=open">Все заказы →</Link>
+        </header>
+        <div className="grid grid-cols-2 divide-line-soft md:grid-cols-4 md:divide-x">
+          <Link className="px-4 py-4 hover:bg-row-hover" to="/orders?tab=inWork">
+            <p className="text-xs font-medium text-muted">В работе</p><p className="num mt-1 text-2xl font-semibold">{count(orders.in_work)}</p>
+          </Link>
+          <Link className="px-4 py-4 hover:bg-row-hover" to="/orders?tab=finish">
+            <p className="text-xs font-medium text-muted">На выдачу</p><p className="num mt-1 text-2xl font-semibold text-success">{count(orders.ready)}</p>
+          </Link>
+          {data.overdue !== null && <Link className="px-4 py-4 hover:bg-row-hover" to="/orders?tab=open&overdue=true">
+            <p className="text-xs font-medium text-muted">Просрочено</p><p className={`num mt-1 text-2xl font-semibold ${data.overdue.length ? 'text-danger' : 'text-ink'}`}>{data.overdue.length >= 20 ? '20+' : count(data.overdue.length)}</p>
+          </Link>}
+          <Link className="px-4 py-4 hover:bg-row-hover" to="/orders?tab=open&mine=true">
+            <p className="text-xs font-medium text-muted">Мои заказы</p><p className="mt-2 text-sm font-semibold">Открыть →</p>
+          </Link>
+        </div>
+      </section>
       <ForgottenBanner locationId={locationId} />
+      <div className="mb-4">        {data.overdue !== null && (
+          <ChartCard title="Просроченные" subtitle={data.overdue.length ? `${data.overdue.length >= 20 ? 'Первые 20' : data.overdue.length} заказ(ов) после срока` : undefined}>
+            {data.overdue.length === 0 ? (
+              <p className="text-sm text-muted">Просроченных заказов нет 👍</p>
+            ) : (
+              <ul className="divide-y divide-line">
+                {data.overdue.map((item) => (
+                  <li key={item.id} {...rowLink(`/orders/${item.id}`)} className="-mx-2 flex cursor-pointer items-center justify-between gap-3 rounded px-2 py-2 text-sm hover:bg-canvas">
+                    <Link className="font-medium text-accent hover:underline" to={`/orders/${item.id}`}>{item.number}</Link>
+                    <span className="text-muted">{formatDate(item.deadline)}</span>
+                    <StatusBadge name={item.status_name} color={item.status_color} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </ChartCard>
+        )}</div>
+      {can('reportAccess') && hasProfit && <MonthCompare locationId={locationId} />}
       <MyEarnings />
-
       <div className="mb-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
         {hasMoney && (
           <div className="col-span-2 xl:col-span-1">
@@ -296,23 +332,7 @@ export default function DashboardPage() {
           </ChartCard>
         )}
 
-        {data.overdue !== null && (
-          <ChartCard title="Просроченные" subtitle={data.overdue.length ? `${data.overdue.length} заказ(ов) после срока` : undefined}>
-            {data.overdue.length === 0 ? (
-              <p className="text-sm text-muted">Просроченных заказов нет 👍</p>
-            ) : (
-              <ul className="divide-y divide-line">
-                {data.overdue.map((item) => (
-                  <li key={item.id} {...rowLink(`/orders/${item.id}`)} className="-mx-2 flex cursor-pointer items-center justify-between gap-3 rounded px-2 py-2 text-sm hover:bg-canvas">
-                    <Link className="font-medium text-accent hover:underline" to={`/orders/${item.id}`}>{item.number}</Link>
-                    <span className="text-muted">{formatDate(item.deadline)}</span>
-                    <StatusBadge name={item.status_name} color={item.status_color} />
-                  </li>
-                ))}
-              </ul>
-            )}
-          </ChartCard>
-        )}
+
       </div>
     </section>
   )

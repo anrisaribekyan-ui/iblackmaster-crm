@@ -1,8 +1,7 @@
 import { useCurrentLocation } from '../currentLocation'
 import LocationSwitcher from '../components/LocationSwitcher'
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { useRowLink } from '../components/rowLink'
-import { Link, useSearchParams } from 'react-router-dom'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, ApiError } from '../api/client'
 import { formatPhone } from '../format'
 import { useAuth } from '../auth'
@@ -12,6 +11,8 @@ import type { SmsMark } from '../components/StatusBadge'
 import QuickStatus from '../components/QuickStatus'
 import Icon from '../components/icons'
 import { btn, Empty, field, ListSkeleton, PageHeader, Stat, Tabs, Tag, useMedia, type TabItem } from '../components/ui'
+
+const OrderDetailPage = lazy(() => import('./OrderDetailPage'))
 
 type Tab = 'new' | 'inWork' | 'wait' | 'finish' | 'closed' | 'all' | 'open'
 type CustomTab = { id: string; name: string; statusIds: number[] }
@@ -34,7 +35,6 @@ type OrderRow = {
   total_price: string
   paid: string
   approximate_price: string | null
-  device_password?: string | null
   is_urgent: boolean
   is_deleted?: boolean
 }
@@ -84,9 +84,9 @@ function Mark({ text, words }: { text: string; words: string[] }) {
 }
 
 export default function OrdersPage() {
-  const rowLink = useRowLink()
+  const navigate = useNavigate()
   const currentLocation = useCurrentLocation()
-  const { can } = useAuth()
+  const { can, me } = useAuth()
   const [searchParams, setSearchParams] = useSearchParams()
   const [data, setData] = useState<OrderList | null>(null)
   const requestId = useRef(0)
@@ -101,8 +101,16 @@ export default function OrdersPage() {
   const [error, setError] = useState('')
   const desktop = useMedia('(min-width: 768px)')
   const wide = useMedia('(min-width: 1280px)')
-  const wider = useMedia('(min-width: 1536px)')
-  const columns = 6 + (wide ? 1 : 0) + (wider ? 1 : 0)
+  const [selectedId, setSelectedId] = useState<number | null>(null)
+  const columns = 6
+  const activeId = wide ? selectedId : null
+  const openPreview = (event: MouseEvent, id: number) => {
+    if (!wide || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return
+    event.preventDefault()
+    setSelectedId(id)
+  }
+  useEffect(() => { setSelectedId(null) }, [currentLocation])
+  useEffect(() => { if (!wide) setSelectedId(null) }, [wide])
   const [overdueTotal, setOverdueTotal] = useState<number | null>(null)
 
   // Последняя открытая вкладка запоминается: «Заказы» в меню открывают то, где вы были
@@ -130,6 +138,7 @@ export default function OrdersPage() {
     if (!params.has('location_id') && currentLocation) params.set('location_id', currentLocation)
     return params.toString()
   }, [searchParams, lastTab, currentLocation, customTabs])
+  const cacheKey = `${me?.id ?? 'anonymous'}:${me?.role_id ?? ''}:${queryString}`
   const words = (searchParams.get('q') ?? '').split(/\s+/).filter((w) => w.length > 0 && !(/^\d+$/.test(w) && w.length > 3))
   const currentTab = (searchParams.get('tab') ?? lastTab) as string
   useEffect(() => {
@@ -173,14 +182,14 @@ export default function OrdersPage() {
   const loadOrders = useCallback(async () => {
     if (activeQuery.current !== queryString) return
     const id = ++requestId.current
-    const cached = listCache.get(queryString)
+    const cached = listCache.get(cacheKey)
     setData(cached ?? null)
     setLoading(!cached) // есть сохранённый список — без «Загрузка…», обновим тихо
     setError('')
     try {
       const params = new URLSearchParams(queryString)
       const fresh = await api.get<OrderList>(`/orders?${params.toString()}`)
-      listCache.set(queryString, fresh)
+      listCache.set(cacheKey, fresh)
       if (id === requestId.current && activeQuery.current === queryString) setData(fresh)
     } catch (e) {
       if (id !== requestId.current || activeQuery.current !== queryString) return
@@ -189,7 +198,7 @@ export default function OrdersPage() {
     } finally {
       if (id === requestId.current && activeQuery.current === queryString) setLoading(false)
     }
-  }, [queryString])
+  }, [queryString, cacheKey])
 
   useEffect(() => {
     void loadReferences()
@@ -264,7 +273,7 @@ export default function OrdersPage() {
     patch({ ...before, id: next.id, name: next.name, color: next.color, group, sms: undefined } as OrderRow['status'])
     try {
       await api.post(`/orders/${order.id}/status`, { status_id: next.id, comment })
-      listCache.delete(queryString)
+      listCache.delete(cacheKey)
       void loadOrders()
     } catch (e) {
       patch(before)
@@ -294,7 +303,18 @@ export default function OrdersPage() {
     ...tabs.map((tab) => ({ key: tab.key as string, label: tab.label, count: data ? countOf(tab.key) : null })),
     ...customTabs.map((tab) => ({ key: tab.id, label: tab.name, onEdit: () => setTabEditor(tab) })),
   ]
-  const activeFilters = ['status_id', 'order_type_id', 'master_id', 'manager_id', 'date_from', 'date_to', 'urgent', 'overdue'].filter((key) => searchParams.get(key)).length
+  const activeFilters = ['status_id', 'order_type_id', 'master_id', 'manager_id', 'date_from', 'date_to', 'urgent', 'overdue', 'mine', 'created_today'].filter((key) => searchParams.get(key)).length
+  const toggleQuickFilter = (key: string) => setSearchParams((current) => {
+    const next = new URLSearchParams(current)
+    next.delete('page')
+    if (next.get(key) === 'true') next.delete(key)
+    else { next.set(key, 'true'); next.set('tab', key === 'created_today' ? 'all' : 'open') }
+    return next
+  })
+  const refreshAfterDetail = useCallback(() => {
+    for (const key of listCache.keys()) if (key !== cacheKey) listCache.delete(key)
+    void loadOrders()
+  }, [loadOrders, cacheKey])
   const overdueOn = searchParams.get('overdue') === 'true'
   const goTab = (tab: Tab) => setSearchParams({ tab })
   // Заказы идут от новых к старым — между днями ставим тихий заголовок: «Сегодня», «Вчера», дата
@@ -314,7 +334,7 @@ export default function OrdersPage() {
   const money = (order: OrderRow) => {
     const total = Number(order.total_price)
     const debt = total - Number(order.paid)
-    return { total, debt, partial: debt > 0 && debt < total }
+    return { total, debt }
   }
 
   // Список пересобирается только когда пришли новые данные или изменилась раскладка —
@@ -368,7 +388,6 @@ export default function OrdersPage() {
                           ) : (
                             <p className="text-muted">{order.approximate_price ? `≈ ${order.approximate_price}` : '—'}</p>
                           )}
-                          {order.device_password && <p className="num text-xs text-muted">пароль: {order.device_password}</p>}
                         </div>
                       </div>
                     </div>
@@ -379,27 +398,23 @@ export default function OrdersPage() {
           ) : (
             <div className="overflow-x-auto rounded-xl border border-line bg-surface shadow-[var(--shadow-card)]">
               {/* Строка — одна линия, 44 px: заказ, статус, аппарат и неисправность, клиент, срок, деньги. Подробности — в подсказке и в карточке */}
-              <table className="w-full table-fixed text-left text-sm">
+              <table className="w-full min-w-[790px] table-fixed text-left text-sm">
                 <colgroup>
-                  <col className="w-[11.5rem]" />
-                  <col className="w-[14.5rem]" />
+                  <col className="w-[9.5rem]" />
+                  <col className="w-[11rem]" />
                   <col />
-                  <col className="w-[11rem] xl:w-[16.5rem]" />
-                  <col className="hidden w-[6.5rem] xl:table-column" />
-                  <col className="hidden w-[8rem] 2xl:table-column" />
-                  <col className="w-[9.75rem]" />
-                  <col className="w-[5rem]" />
+                  <col className="w-[10rem] xl:w-[12rem]" />
+                  <col className="w-[8rem]" />
+                  <col className="w-[8rem]" />
                 </colgroup>
                 <thead className="bg-head">
-                  <tr className="h-8">
-                    <th scope="col" className="pl-5 pr-2 font-medium">Заказ</th>
+                  <tr className="h-9">
+                    <th scope="col" className="pl-4 pr-2 font-medium">Заказ</th>
                     <th scope="col" className="px-2 font-medium">Статус</th>
-                    <th scope="col" className="truncate px-2 font-medium">Устройство и неисправность</th>
+                    <th scope="col" className="px-2 font-medium">Устройство и неисправность</th>
                     <th scope="col" className="px-2 font-medium">Клиент</th>
-                    <th scope="col" className="hidden px-2 font-medium xl:table-cell">Срок</th>
-                    <th scope="col" className="hidden px-2 font-medium 2xl:table-cell">Менеджер</th>
-                    <th scope="col" className="px-2 text-right font-medium">Сумма</th>
-                    <th scope="col" className="pl-2 pr-5 font-medium">Пароль</th>
+                    <th scope="col" className="px-2 font-medium">Срок / менеджер</th>
+                    <th scope="col" className="px-3 text-right font-medium">Сумма</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -408,7 +423,7 @@ export default function OrdersPage() {
                     const device = [order.brand, order.model].filter(Boolean).join(' ')
                     const type = orderTypes.find((t) => t.id === order.order_type_id)?.name
                     const problems = order.problems?.join(', ')
-                    const { total, debt, partial } = money(order)
+                    const { total, debt } = money(order)
                     const phone = formatPhone(order.counteragent.phones?.split(',')[0])
                     return [
                       head && (
@@ -416,9 +431,9 @@ export default function OrdersPage() {
                           <th scope="rowgroup" colSpan={columns} className="h-[30px] border-t border-line-soft pl-5 text-left !text-xs !font-semibold !text-ink-2">{head}</th>
                         </tr>
                       ),
-                      <tr key={order.id} {...rowLink(`/orders/${order.id}`)} className={`ui-row h-11 cursor-pointer border-t border-line-soft ${overdue && !order.is_deleted ? 'bg-danger-soft/50' : ''} ${order.is_deleted ? 'text-muted line-through decoration-placeholder [&_td]:opacity-70' : ''}`}>
+                      <tr key={order.id} onClick={(event) => { if (!(event.target as HTMLElement).closest("a, button, input, select, textarea, label")) { if (wide && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) setSelectedId(order.id); else { if (event.ctrlKey || event.metaKey || event.shiftKey) window.open(`/orders/${order.id}`, "_blank", "noopener"); else navigate(`/orders/${order.id}`) } } }} onAuxClick={(event) => { if (event.button === 1 && !(event.target as HTMLElement).closest("a, button")) window.open(`/orders/${order.id}`, "_blank", "noopener") }} className={`ui-row h-11 cursor-pointer border-t border-line-soft ${overdue && !order.is_deleted ? 'bg-danger-soft/50' : ''} ${order.is_deleted ? 'text-muted line-through decoration-placeholder [&_td]:opacity-70' : ''}`}>
                         <td className="whitespace-nowrap pl-5 pr-2">
-                          <Link to={`/orders/${order.id}`} title={formatDate(order.created_at)} className={`text-[15px] font-bold hover:underline ${order.is_deleted ? 'text-muted' : 'text-accent'}`}>{order.is_urgent && !order.is_deleted && <span aria-label="Срочный заказ" title="Срочный" className="mr-1 text-danger">●</span>}{order.number}</Link>
+                          <Link to={`/orders/${order.id}`} onClick={(event) => openPreview(event, order.id)} title={formatDate(order.created_at)} className={`text-[15px] font-bold hover:underline ${order.is_deleted ? 'text-muted' : 'text-accent'}`}>{order.is_urgent && !order.is_deleted && <span aria-label="Срочный заказ" title="Срочный" className="mr-1 text-danger">●</span>}{order.number}</Link>
                           {order.is_deleted && <Tag tone="danger" className="ml-1.5 [text-decoration:none]">удалён</Tag>}
                           <p className="text-xs text-muted">Принят: {formatDate(order.created_at)}</p>
                           {order.closed_at && <p className="text-xs text-muted">Выдан / закрыт: {formatDate(order.closed_at)}</p>}
@@ -433,22 +448,19 @@ export default function OrdersPage() {
                           </p>
                         </td>
                         <td className="min-w-0 px-2">
-                          <p className="flex min-w-0 items-baseline gap-1.5" title={[order.counteragent.name, phone].filter(Boolean).join(' · ')}>
-                            <span className="truncate">{order.counteragent.name}</span>
-                            {phone && <span className="hidden shrink-0 text-[13px] text-muted xl:inline">{phone}</span>}
+                          <p className="min-w-0" title={[order.counteragent.name, phone].filter(Boolean).join(' · ')}>
+                            <span className="block truncate">{order.counteragent.name}</span>
+                            {phone && <span className="block truncate text-xs text-muted">{phone}</span>}
                           </p>
                         </td>
-                        <td className={`hidden whitespace-nowrap px-2 text-[13px] xl:table-cell ${overdue ? 'font-semibold text-danger' : 'text-ink-2'}`}>{order.deadline ? formatDate(order.deadline).split(',')[0] : <span className="text-muted">—</span>}</td>
-                        <td className="hidden truncate px-2 text-[13px] text-muted 2xl:table-cell">{order.manager ?? '—'}</td>
-                        <td className="whitespace-nowrap px-2 text-right num">{total > 0
-                          ? <>
-                              {debt > 0
-                                ? <Tag tone="danger" className="mr-2">{partial ? `долг ${formatMoney(String(debt))}` : 'долг'}</Tag>
-                                : <Tag tone="success" className="mr-2">оплачен</Tag>}
-                              <span className="font-semibold">{formatMoney(order.total_price)}</span>
-                            </>
+                        <td className="px-2 text-xs">
+                          <p className={overdue ? 'font-semibold text-danger' : 'text-ink-2'}>{order.deadline ? formatDate(order.deadline).split(',')[0] : '—'}</p>
+                          <p className="truncate text-muted" title={order.manager ?? undefined}>{order.manager ?? '—'}</p>
+                        </td>
+                        <td className="px-3 text-right num">{total > 0
+                          ? <><span className="font-semibold">{formatMoney(order.total_price)}</span>
+                              <p className={debt > 0 ? 'text-xs text-danger' : 'text-xs text-success'}>{debt > 0 ? `долг ${formatMoney(String(debt))}` : 'оплачен'}</p></>
                           : <span className="text-muted">{order.approximate_price ? `≈ ${order.approximate_price}` : '—'}</span>}</td>
-                        <td className="min-w-0 truncate pl-2 pr-5 text-[13px]" title={order.device_password ? `Пароль на устройстве: ${order.device_password}` : 'Пароль на устройстве'}>{order.device_password || <span className="text-muted">—</span>}</td>
                       </tr>,
                     ]
                   })}
@@ -456,10 +468,10 @@ export default function OrdersPage() {
               </table>
             </div>
           )
-  ), [grouped, statusGroups, orderTypes, desktop, columns, queryString])
+  ), [grouped, statusGroups, orderTypes, desktop, wide, columns, queryString, cacheKey])
 
   return (
-    <section>
+    <section className="orders-workspace">
       <PageHeader title="Заказы" aside={<LocationSwitcher className="max-md:hidden" />}>
         <Link className={btn('ghost')} to="/orders/forgotten">Забытые</Link>
         <button className={btn('ghost', 'md', 'max-sm:hidden')} onClick={() => void exportCsv()}>Скачать CSV</button>
@@ -484,6 +496,17 @@ export default function OrdersPage() {
           {activeFilters > 0 && <span className="num grid h-[18px] min-w-[18px] place-items-center rounded-full bg-accent px-1 text-[11px] font-semibold text-white">{activeFilters}</span>}
         </button>
       </form>
+      <div className="mb-3 flex flex-wrap items-center gap-1.5" aria-label="Быстрые фильтры заказов">
+        {([
+          ...(me ? [{ key: 'mine', label: 'Мои' }] : []),
+          { key: 'overdue', label: 'Просрочено' },
+          { key: 'created_today', label: 'Принято сегодня' },
+          { key: 'urgent', label: 'Срочные' },
+        ]).map(({ key, label }) => (
+          <button key={key} type="button" aria-pressed={searchParams.get(key) === 'true'} onClick={() => toggleQuickFilter(key)}
+            className={`rounded-full border px-3 py-1.5 text-xs font-medium ${searchParams.get(key) === 'true' ? 'border-accent-line bg-accent-soft text-accent-strong' : 'border-line bg-surface text-ink-2 hover:bg-row-hover'}`}>{label}</button>
+        ))}
+      </div>
       {filtersOpen && (
         <div className="mb-3 grid gap-3 rounded-xl border border-line bg-surface p-4 sm:grid-cols-2 xl:grid-cols-4">
           <label className="grid gap-1 text-[13px] text-muted">Статус
@@ -585,7 +608,34 @@ export default function OrdersPage() {
         <Empty>Список заказов недоступен.</Empty>
       ) : (
         <div className={loading ? 'opacity-60 transition-opacity' : 'transition-opacity'}>
-          {data.items.length ? list : <Empty>Заказов по выбранным условиям нет. Измените фильтры или вернитесь на предыдущую страницу.</Empty>}
+          {activeId !== null ? (
+            <div className="orders-split">
+              <nav className="orders-split-list" aria-label="Заказы текущей страницы">
+                <div className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-surface px-3 py-2 text-xs font-semibold text-muted">
+                  <span>{data.items.length} на странице</span>
+                  <button type="button" onClick={() => setSelectedId(null)} className="text-accent hover:underline">Таблица</button>
+                </div>
+                {grouped.map(({ order, head }) => (
+                  <div key={order.id}>
+                    {head && <p className="bg-canvas px-3 py-1.5 text-xs font-semibold text-muted">{head}</p>}
+                    <Link to={`/orders/${order.id}`} onClick={(event) => openPreview(event, order.id)} aria-current={activeId === order.id ? 'true' : undefined}
+                      className={`block border-b border-line-soft px-3 py-3 hover:bg-row-hover ${activeId === order.id ? 'order-selected bg-accent-soft' : ''} ${order.is_deleted ? 'opacity-60' : ''}`}>
+                      <span className="flex items-center justify-between gap-2 text-xs"><strong className="text-accent-strong">{order.number}</strong><span className={order.deadline && new Date(order.deadline).getTime() < Date.now() && order.status.group !== 'closed' ? 'text-danger' : 'text-muted'}>{formatDate(order.deadline).split(',')[0]}</span></span>
+                      <span className="mt-1 block truncate font-semibold">{[order.brand, order.model].filter(Boolean).join(' ') || 'Устройство не указано'}</span>
+                      <span className="block truncate text-xs text-muted">{order.counteragent.name} · {order.problems?.join(', ') || '—'}</span>
+                      <span className="mt-2 flex items-center justify-between gap-2 text-xs"><span className="truncate text-ink-2">{order.status.name}</span><strong className="shrink-0 num">{formatMoney(order.total_price)}</strong></span>
+                    </Link>
+                  </div>
+                ))}
+                {!data.items.length && <p className="p-3 text-sm text-muted">В этой выборке больше нет заказов.</p>}
+              </nav>
+              <div key={activeId} className="orders-split-detail" role="region" aria-label="Рабочая карточка заказа">
+                <Suspense fallback={<ListSkeleton rows={5} rowHeight={48} />}>
+                  <OrderDetailPage key={activeId} previewOrderId={String(activeId)} onDismiss={() => setSelectedId(null)} onChanged={refreshAfterDetail} />
+                </Suspense>
+              </div>
+            </div>
+          ) : data.items.length ? list : <Empty>Заказов по выбранным условиям нет. Измените фильтры или вернитесь на предыдущую страницу.</Empty>}
           <footer className="relative z-10 mt-3 mb-4 flex flex-wrap items-center justify-between gap-2 text-[13px] text-muted">
             <span className="num">Всего: {data.total.toLocaleString('ru-RU')}</span>
             <span className="flex items-center gap-2">
