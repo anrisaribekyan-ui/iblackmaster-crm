@@ -446,6 +446,7 @@ export default function OrderCreatePage() {
   return (
     <section className="max-w-6xl">
       <PageHeader title="Новый заказ" />
+      <p className="mb-3 text-sm text-muted">Клиент → устройство и неисправность → условия приёма</p>
       {prefillNote && <p role="status" className="mb-3 rounded-lg border border-accent-line bg-accent-soft p-3 text-sm">{prefillNote}</p>}
       {error && <p role="alert" className="mb-4 rounded-md border border-danger bg-danger-soft p-3 text-danger">{error}{createdId && <> <Link className="underline" to={`/orders/${createdId}`}>Открыть заказ</Link></>}</p>}
       {orderTypes.length === 0 ? (
@@ -497,10 +498,11 @@ export default function OrderCreatePage() {
           ) : fields.length === 0 ? (
             <p className="rounded-lg border border-line bg-surface p-4 text-muted">Для этого типа заказа не настроены поля формы.</p>
           ) : (
-            <div className="space-y-4">
+            <div className="space-y-3">
               {rows.map(({ group, rows: groupRows }) => (
-                <section key={group} className="rounded-xl border border-line bg-surface p-4">
-                  <h2 className="mb-3 font-semibold">{groupTitles[group] ?? group}</h2>
+                <IntakeGroup key={`${orderTypeId}:${group}`} title={groupTitles[group] ?? group}
+                  collapsible={(group === 'other' || group === 'custom') && !groupRows.some(row => row.columns.some(column => column.fields.some(field => field.is_required)))}>
+
                   <div className="space-y-3">
                     {groupRows.map(({ row, columns }) => {
                       const columnCount = Math.max(...columns.map((column) => column.column)) + 1
@@ -584,7 +586,7 @@ export default function OrderCreatePage() {
                     </div>
                   )}
 
-                </section>
+                </IntakeGroup>
               ))}
             </div>
           )}
@@ -662,6 +664,17 @@ export default function OrderCreatePage() {
       )}
     </section>
   )
+}
+
+function IntakeGroup({ title, collapsible, children }: { title: string; collapsible: boolean; children: ReactNode }) {
+  // Native details keeps fields mounted and preserves input and validation state.
+  if (collapsible) return (
+    <details className="rounded-xl border border-line bg-surface p-4" open onInvalidCapture={(event) => { event.currentTarget.open = true }}>
+      <summary className="cursor-pointer font-semibold list-none flex items-center justify-between gap-2">{title}<span className="text-xs font-normal text-muted">Дополнительно · свернуть / раскрыть</span></summary>
+      <div className="mt-3">{children}</div>
+    </details>
+  )
+  return <section className="rounded-xl border border-line bg-surface p-4"><h2 className="mb-3 font-semibold">{title}</h2>{children}</section>
 }
 
 function DynamicField({

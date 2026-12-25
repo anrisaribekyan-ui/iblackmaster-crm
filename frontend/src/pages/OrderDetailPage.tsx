@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { confirmDialog, promptDialog } from '../components/dialogs'
 import { Link, useParams } from 'react-router-dom'
 import { api, ApiError } from '../api/client'
@@ -170,8 +170,12 @@ function displayValue(field: FormField, detail: OrderDetail, masters: Employee[]
   return String(value)
 }
 
-export default function OrderDetailPage() {
-  const { orderId } = useParams()
+export default function OrderDetailPage({ previewOrderId, onDismiss, onChanged }: { previewOrderId?: string; onDismiss?: () => void; onChanged?: () => void } = {}) {
+  const params = useParams()
+  const orderId = previewOrderId ?? params.orderId
+  const embedded = previewOrderId !== undefined
+  const changedRef = useRef(onChanged)
+  useEffect(() => { changedRef.current = onChanged }, [onChanged])
   const { can, me } = useAuth()
   const [partOpen, setPartOpen] = useState(false)
   const [partsVersion, setPartsVersion] = useState(0)
@@ -190,7 +194,7 @@ export default function OrderDetailPage() {
   }, [])
   const [managers, setManagers] = useState<Employee[]>([])
   // Как в LiveSklad: заказ открывается на работах и материалах, информация — по вкладке
-  const [tab, setTab] = useState<'info' | 'positions'>('positions')
+  const [tab, setTab] = useState<'info' | 'positions' | 'activity'>('positions')
   const [infoVersion, setInfoVersion] = useState(0)
   const [paymentMode, setPaymentMode] = useState<PaymentMode | null>(null)
   const [switching, setSwitching] = useState<Transaction | null>(null)
@@ -231,6 +235,7 @@ export default function OrderDetailPage() {
     try {
       const result = await api.get<OrderDetail>(`/orders/${orderId}`)
       setDetail(result)
+      if (!initial) changedRef.current?.()
       setDiscountKind(Number(result.order.discount_sum) > 0 ? 'sum' : 'percent')
       setDiscountValue(
         Number(result.order.discount_sum) > 0
@@ -681,7 +686,7 @@ export default function OrderDetailPage() {
     </section>
   )
   if (!detail) {
-    return <section>{error && <p role="alert" className="text-danger">{error}</p>}<Link className="text-accent" to="/orders">← К списку заказов</Link></section>
+    return <section>{error && <p role="alert" className="text-danger">{error}</p>}{onDismiss ? <button className="text-accent" onClick={onDismiss}>← К списку заказов</button> : <Link className="text-accent" to="/orders">← К списку заказов</Link>}</section>
   }
 
   const activeRegisters = cashRegisters.filter((register) => register.accepts_cash || register.accepts_bank)
@@ -689,14 +694,20 @@ export default function OrderDetailPage() {
 
   const isDeleted = Boolean(detail.order.is_deleted)
   const deletedEvent = isDeleted ? [...detail.history].reverse().find((item) => item.title === 'Заказ удалён') : undefined
+  const firstPhone = detail.counteragent.phones?.split(',')[0]?.trim() ?? ''
+  const digits = firstPhone.replace(/\D/g, '')
+  const dial = digits.length === 11 && digits.startsWith('8') ? '+7' + digits.slice(1) : digits.length === 11 ? '+' + digits : digits
   const clientWish = String((detail.order.custom_fields as Record<string, unknown> | undefined)?.client_wish ?? '').trim()
 
   return (
-    <section>
+    <section className={embedded ? "order-embedded" : "order-detail"}>
       {/* Шапка заказа — как бирка, которую вешают на аппарат: номер крупно, что за устройство, чьё и сколько должны */}
-      <header className="mb-4 overflow-hidden rounded-2xl bg-rail text-white">
+      <header className="order-detail-header mb-4 rounded-2xl bg-rail text-white">
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3 max-md:flex-col max-md:items-stretch max-md:gap-0 sm:px-5">
-          <Link className="text-sm text-white/50 transition-colors hover:text-white max-md:py-1" to="/orders">← Заказы</Link>
+          {onDismiss ? <div className="flex items-center gap-3">
+            <button type="button" className="text-sm text-white/70 hover:text-white" onClick={onDismiss}>← Таблица</button>
+            <Link className="text-xs text-white/70 hover:text-white" to={`/orders/${orderId}`}>На весь экран ↗</Link>
+          </div> : <Link className="text-sm text-white/50 transition-colors hover:text-white max-md:py-1" to="/orders">← Заказы</Link>}
           <span className="flex flex-wrap justify-end gap-1.5 max-md:-mx-2 max-md:flex-nowrap max-md:justify-start max-md:overflow-x-auto">
             <HeaderMenu label="Печать">{(close) => (<>
                 <button role="menuitem" className="rounded-md px-3 py-2 text-left hover:bg-canvas" onClick={() => { close(); printForm('receipt') }}>Квитанция о приёме</button>
@@ -734,7 +745,7 @@ export default function OrderDetailPage() {
             )}
           </span>
         </div>
-        <div className="grid gap-4 px-4 pb-4 pt-2 sm:px-5 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
+        <div className={`order-header-body grid gap-4 px-4 pb-4 pt-2 sm:px-5 ${embedded ? "" : "md:grid-cols-[minmax(0,1fr)_auto] md:items-end"}`}>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-3">
               <h1 className={`num text-[32px] font-bold leading-none tracking-tight ${isDeleted ? 'text-white/40 line-through decoration-[#ff8a72] decoration-2' : ''}`}>{detail.order.number}</h1>
@@ -756,10 +767,10 @@ export default function OrderDetailPage() {
               </span>
               <SmsTicks state={detail.status.sms} onDark />
             </div>
-            <a href="#order-history" onClick={(event) => { event.preventDefault(); document.getElementById('order-history')?.scrollIntoView({ block: 'start' }) }} className="mt-2 inline-flex items-center gap-2 rounded-lg border border-white/20 px-3 py-2 text-sm font-medium text-white hover:bg-white/10">История заказа <span className="rounded-full bg-white/10 px-2 text-xs">{detail.history.length}</span> ↓</a>
+            <a href="#order-history" onClick={(event) => { event.preventDefault(); if (embedded) setTab('activity'); else document.getElementById('order-history')?.scrollIntoView({ block: 'start' }) }} className={`mt-2 items-center gap-2 rounded-lg border border-white/20 px-3 py-2 text-sm font-medium text-white hover:bg-white/10 ${embedded ? "hidden" : "inline-flex"}`}>История заказа <span className="rounded-full bg-white/10 px-2 text-xs">{detail.history.length}</span> ↓</a>
             <p className="mt-2 break-words text-lg text-white/90">{[str(detail.order.brand), str(detail.order.model)].filter(Boolean).join(' ') || str(detail.order.device_type) || 'Устройство не указано'}</p>
             <p className="break-words text-sm text-white/50">
-              {detail.counteragent.name}{detail.counteragent.phones ? `, ${formatPhone(detail.counteragent.phones.split(',')[0])}` : ''}
+              {detail.counteragent.name}{firstPhone && <> · {digits.length >= 7 ? <a href={`tel:${dial}`} className="text-white underline underline-offset-2" aria-label={`Позвонить ${formatPhone(firstPhone)}`}>{formatPhone(firstPhone)}</a> : formatPhone(firstPhone)}</>}
             </p>
             {Array.isArray(orderFields.problems) && orderFields.problems.length > 0 && (
               <p className="mt-1 break-words text-sm text-white/80">Неисправность: <span className="text-white">{(orderFields.problems as unknown[]).join(', ')}</span></p>
@@ -775,7 +786,7 @@ export default function OrderDetailPage() {
               <p className="mt-1 text-sm text-white/80">Ориентировочная цена: <b className="font-semibold text-white">{str(orderFields.approximate_price)}</b></p>
             )}
           </div>
-          <div className="flex items-end gap-5 md:justify-end">
+          <div className="flex flex-wrap items-end gap-3 md:justify-end">
             <div>
               <p className="text-xs text-white/50">Итого</p>
               <p className="num text-2xl font-semibold leading-tight">{formatMoney(Number(detail.order.total_price) + tipsTotal)}</p>
@@ -786,6 +797,9 @@ export default function OrderDetailPage() {
                 <p className="text-xs text-white/50">Долг</p>
                 <p className="num text-2xl font-semibold leading-tight text-[#ff8a72]">{formatMoney(detail.debt)}</p>
               </div>
+            )}
+            {can('operationCashRegisterAccess') && !isDeleted && Number(detail.debt) > 0 && (
+              <button type="button" className="h-11 rounded-lg border border-white/25 px-3 text-sm font-medium hover:bg-white/10" onClick={() => openPayment('payment')}>Оплата</button>
             )}
             {!isDeleted && detail.status.group !== 'closed' && (
               <button className="ml-auto h-11 rounded-[10px] bg-accent px-6 text-[15px] font-semibold text-accent-ink md:ml-2" onClick={() => void giveOrder()}>Выдать</button>
@@ -826,13 +840,14 @@ export default function OrderDetailPage() {
         </Modal>
       )}
       {error && <p role="alert" className="mb-4 rounded-md border border-danger bg-danger-soft p-3 text-danger">{error}</p>}
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="min-w-0">
+      <div className={`grid gap-4 ${embedded ? "" : "xl:grid-cols-[minmax(0,1fr)_340px]"}`}>
+        <div className={`min-w-0 ${embedded && tab === "activity" ? "order-activity-selected" : ""}`}>
           <nav className="mb-3 flex gap-0.5 tab-line">
             <button aria-current={tab === 'positions' ? 'page' : undefined} className={`h-10 border-b-2 px-3 ${tab === 'positions' ? 'border-accent font-semibold text-ink' : 'border-transparent font-medium text-ink-2 hover:text-ink'}`} onClick={() => setTab('positions')}>Работы и материалы</button>
             <button aria-current={tab === 'info' ? 'page' : undefined} className={`h-10 border-b-2 px-3 ${tab === 'info' ? 'border-accent font-semibold text-ink' : 'border-transparent font-medium text-ink-2 hover:text-ink'}`} onClick={() => setTab('info')}>Информация</button>
+            {embedded && <button aria-current={tab === 'activity' ? 'page' : undefined} className={`h-10 border-b-2 px-3 ${tab === 'activity' ? 'border-accent font-semibold text-ink' : 'border-transparent font-medium text-ink-2 hover:text-ink'}`} onClick={() => setTab('activity')}>История и оплаты</button>}
           </nav>
-          {tab === 'info' ? (
+          {tab === 'activity' ? null : tab === 'info' ? (
             <section className="rounded-xl border border-line bg-surface p-4">
               <header className="mb-4 flex items-center justify-between gap-3">
                 <h2 className="font-semibold">Информация о заказе</h2>
@@ -929,7 +944,7 @@ export default function OrderDetailPage() {
               ) : (
                 <>
                 {/* Телефон: позиции карточками — таблица в 7 колонок на 390 px не читается */}
-                <ul className="mb-4 divide-y divide-line md:hidden">
+                <ul className={`mb-4 divide-y divide-line ${embedded ? "" : "md:hidden"}`}>
                   {detail.positions.map((position) => (
                     <PositionCard
                       key={position.id}
@@ -950,7 +965,7 @@ export default function OrderDetailPage() {
                     />
                   ))}
                 </ul>
-                <div className="-mx-4 mb-4 hidden overflow-x-auto border-y border-line-soft md:block">
+                <div className={`-mx-4 mb-4 hidden overflow-x-auto border-y border-line-soft ${embedded ? "" : "md:block"}`}>
                   <table className="w-full min-w-[720px] text-left text-sm">
                     <thead className="bg-head"><tr className="h-8">{[['Исполнитель', 'pl-4 text-left'], ['Кол-во', 'text-right'], ['Цена', 'text-right'], ['Скидка, ₽', 'text-right'], ...(canSeeCost ? [['Себест.', 'text-right']] : []), ['Гарантия', 'text-right'], ...(can('changeSalaryAccess') ? [['ЗП, %', 'text-right']] : []), ['Итого', 'text-right'], ...(can('marginPriceAccess') ? [['Прибыль', 'text-right']] : []), ['', 'pr-2']].map(([item, cls]) => <th key={item} scope="col" className={`px-1 font-medium ${cls}`}>{item}</th>)}</tr></thead>
                     <tbody>
@@ -1109,7 +1124,18 @@ export default function OrderDetailPage() {
             <OrderPhotos orderId={detail.order.id} disabled={isDeleted} onChanged={() => void loadDetail()} />
           </div>
         </div>
-        <aside className="space-y-4">
+        <aside className={`space-y-4 ${embedded && tab !== "activity" ? "hidden" : ""}`}>
+          <section id="order-history" className="scroll-mt-24 rounded-xl border border-line bg-surface p-4">
+            <header className="mb-4 flex items-center justify-between gap-2">
+              <h2 className="text-lg font-bold">История заказа</h2>
+              <span className="rounded-full bg-line-soft px-2.5 py-1 text-xs text-muted">{detail.history.length}</span>
+            </header>
+            <form onSubmit={(event) => void sendComment(event)} className="mb-5 grid gap-2">
+              <textarea aria-label="Комментарий к заказу" className={inputClass} rows={2} value={comment} onChange={(event) => setComment(event.target.value)} placeholder="Комментарий к заказу" />
+              <button disabled={saving || !comment.trim()} className="justify-self-end rounded-md bg-accent px-3 py-2 text-sm font-medium text-accent-ink disabled:opacity-50">Добавить комментарий</button>
+            </form>
+            <div className="max-h-[28rem] overflow-auto overscroll-contain"><OrderHistoryTimeline items={detail.history} /></div>
+          </section>
           <section className="rounded-xl border border-line bg-surface p-4">
             <header className="mb-3 flex items-center justify-between"><h2 className="font-semibold">Оплаты</h2><strong className="num">{formatMoney(Number(detail.order.paid) + tipsTotal)}</strong></header>
             <p className="mb-3 text-sm text-muted">Долг: <strong className="text-ink num">{formatMoney(detail.debt)}</strong></p>
@@ -1169,17 +1195,6 @@ export default function OrderDetailPage() {
             partArrived={/запчасть в наличии/i.test(detail.status?.name ?? '')}
             onSent={() => void loadDetail()}
           />
-          <section id="order-history" className="scroll-mt-24 rounded-xl border border-line bg-surface p-4">
-            <header className="mb-4 flex items-center justify-between gap-2">
-              <h2 className="text-lg font-bold">История заказа</h2>
-              <span className="rounded-full bg-line-soft px-2.5 py-1 text-xs text-muted">{detail.history.length}</span>
-            </header>
-            <form onSubmit={(event) => void sendComment(event)} className="mb-5 grid gap-2">
-              <textarea aria-label="Комментарий к заказу" className={inputClass} rows={2} value={comment} onChange={(event) => setComment(event.target.value)} placeholder="Комментарий к заказу" />
-              <button disabled={saving || !comment.trim()} className="justify-self-end rounded-md bg-accent px-3 py-2 text-sm font-medium text-accent-ink disabled:opacity-50">Добавить комментарий</button>
-            </form>
-            <OrderHistoryTimeline items={detail.history} />
-          </section>
         </aside>
       </div>
 

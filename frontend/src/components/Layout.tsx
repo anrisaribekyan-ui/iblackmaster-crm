@@ -80,7 +80,12 @@ export default function Layout() {
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
   const [menuOpen, setMenuOpen] = useState(false)
+  const [serviceOpen, setServiceOpen] = useState(() => {
+    try { return localStorage.getItem('crm:service-menu') === 'open' } catch { return false }
+  })
   const location = useLocation()
+  const serviceActive = MENU.some((item) => item.group === 'service' && (location.pathname === item.to || location.pathname.startsWith(item.to + '/')) && (!item.permission || can(item.permission)))
+  useEffect(() => { if (serviceActive) setServiceOpen(true) }, [serviceActive])
   // На телефоне меню закрывается после перехода
   useEffect(() => setMenuOpen(false), [location.pathname])
   // Подсказки: экскурсия при первом входе, карточка «Что здесь» при первом заходе на страницу, «?» открывает снова
@@ -167,7 +172,7 @@ export default function Layout() {
     <div className="md:flex md:h-full">
       {menuOpen && <div className="modal-backdrop fixed inset-0 z-[45] bg-black/40 md:hidden" onClick={() => setMenuOpen(false)} aria-hidden />}
       <aside
-        className={`fixed inset-y-0 left-0 z-[46] flex w-64 shrink-0 flex-col bg-rail pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] text-rail-ink transition-transform motion-reduce:transition-none md:static md:w-[220px] md:translate-x-0 ${menuOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'}`}
+        className={`fixed inset-y-0 left-0 z-[46] flex w-64 shrink-0 flex-col bg-rail pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] text-rail-ink transition-transform motion-reduce:transition-none md:static md:w-[204px] md:translate-x-0 ${menuOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'}`}
       >
         <div className="flex items-center gap-2.5 px-[18px] pb-3 pt-[18px]">
           <span className="grid h-[30px] w-[30px] place-items-center rounded-[9px] bg-accent text-[15px] font-bold text-white" aria-hidden>i</span>
@@ -195,8 +200,14 @@ export default function Layout() {
             if (items.length === 0) return null
             return (
               <div key={group.key} className="flex flex-col gap-px pb-2">
-                <p className="px-2.5 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-rail-muted">{group.title}</p>
-                {items.map((m) => (
+                {group.key === 'service' ? <button type="button" aria-expanded={serviceOpen} onClick={() => {
+                  const next = !serviceOpen
+                  setServiceOpen(next)
+                  try { localStorage.setItem('crm:service-menu', next ? 'open' : 'closed') } catch { /* приватный режим */ }
+                }} className="flex min-h-9 items-center justify-between rounded-md px-2.5 text-left text-[11px] font-semibold uppercase tracking-[0.06em] text-rail-muted hover:bg-rail-hover">
+                  Инструменты <span aria-hidden>{serviceOpen ? '−' : '+'}</span>
+                </button> : <p className="px-2.5 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-rail-muted">{group.title}</p>}
+                {(group.key !== 'service' || serviceOpen) && items.map((m) => (
                   <NavLink
                     key={m.to}
                     to={m.to}

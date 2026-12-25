@@ -1,5 +1,5 @@
 import secrets
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 from typing import Literal
@@ -411,6 +411,8 @@ def list_orders(
     date_to: date | None = None,
     urgent: bool | None = None,
     overdue: bool | None = None,
+    mine: bool = False,
+    created_today: bool = False,
     q: str | None = None,
     page: int = Query(default=1, ge=1),
     deleted: bool = False,
@@ -434,7 +436,7 @@ def list_orders(
     if location_id is not None:
         check_location(me, location_id)
         query = query.where(Order.location_id == location_id)
-    if scope == "own":
+    if scope == "own" or mine:
         query = query.where(
             or_(Order.master_id == me.id, Order.manager_id == me.id, Order.created_by_id == me.id)
         )
@@ -446,6 +448,11 @@ def list_orders(
         query = query.where(Order.master_id == master_id)
     if manager_id is not None:
         query = query.where(Order.manager_id == manager_id)
+    if created_today:
+        moscow = timezone(timedelta(hours=3))
+        today = datetime.now(moscow).date()
+        start = datetime.combine(today, time.min, tzinfo=moscow).astimezone(timezone.utc)
+        query = query.where(Order.created_at >= start, Order.created_at < start + timedelta(days=1))
     if date_from is not None:
         query = query.where(Order.created_at >= datetime.combine(date_from, time.min, tzinfo=timezone.utc))
     if date_to is not None:
@@ -507,8 +514,8 @@ def list_orders(
             query = query.where(Order.status_id.in_(ids))
     total = db.scalar(query.with_only_columns(func.count(Order.id)).order_by(None)) or 0
     rows = db.execute(query.order_by(Order.created_at.desc(), Order.id.desc()).offset((page - 1) * 50).limit(50)).all()
-    manager_ids = {order.manager_id for order, _, _ in rows if order.manager_id}
-    managers = dict(db.execute(select(Employee.id, Employee.short_name).where(Employee.id.in_(manager_ids))).all()) if manager_ids else {}
+    employee_ids = {employee_id for order, _, _ in rows for employee_id in (order.master_id, order.manager_id) if employee_id}
+    employees = dict(db.execute(select(Employee.id, Employee.short_name).where(Employee.id.in_(employee_ids))).all()) if employee_ids else {}
     sms = status_sms(db, [order.id for order, _, _ in rows])
 
     retrospective_created = {}
@@ -524,7 +531,8 @@ def list_orders(
                 "number": order.number,
                 "status": {"id": status.id, "group": status.group, "name": status.name, "color": status.color, "sms": sms.get(order.id)},
                 "deadline": order.deadline,
-                "manager": managers.get(order.manager_id),
+                "manager": employees.get(order.manager_id),
+                "master": employees.get(order.master_id),
                 "created_at": order.created_at,
                 "closed_at": order.closed_at,
                 "retrospective_entered_at": retrospective_created.get(order.id),
