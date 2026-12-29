@@ -9,7 +9,8 @@ def test_order_status_groups_follow_lifecycle_order(client, auth_headers):
     assert response.status_code == 200
     groups = response.json()
     assert [group["group"] for group in groups] == ["new", "inWork", "wait", "finish", "closed"]
-    assert sum(len(group["statuses"]) for group in groups) == 14
+    assert sum(not status["is_phone_preorder"] for group in groups for status in group["statuses"]) == 14
+    assert sum(status["is_phone_preorder"] for group in groups for status in group["statuses"]) == 5
     for group in groups:
         assert [status["sort"] for status in group["statuses"]] == sorted(
             status["sort"] for status in group["statuses"]

@@ -16,7 +16,7 @@ import { localInputToIso } from '../format'
 import { useAuth } from '../auth'
 
 type Location = { id: number; name: string }
-type OrderType = { id: number; name: string }
+type OrderType = { id: number; name: string; is_phone_preorder?: boolean }
 type FormField = {
   id: number
   key: string
@@ -207,14 +207,15 @@ export default function OrderCreatePage() {
         ])
         if (!active) return
         setLocations(locationData)
-        setOrderTypes(typeData)
+        const repairTypes = typeData.filter(type => !type.is_phone_preorder)
+        setOrderTypes(repairTypes)
         setProblems(problemData)
         setCompleteSets(completeSetData)
         setHowKnows(howKnowData)
         setMasters(masterData)
         setManagers(managerData)
         if (locationData.length) setLocationId(locationData.some((l) => String(l.id) === getCurrentLocation()) ? String(getCurrentLocation()) : String(locationData[0].id))
-        if (typeData.length) setOrderTypeId(String(typeData[0].id))
+        if (repairTypes.length) setOrderTypeId(String(repairTypes[0].id))
       } catch (e) {
         if (active) setError(e instanceof ApiError ? e.message : 'Не удалось загрузить данные для создания заказа')
       } finally {
@@ -445,7 +446,7 @@ export default function OrderCreatePage() {
   )
   return (
     <section className="max-w-6xl">
-      <PageHeader title="Новый заказ" />
+      <PageHeader title="Новый заказ на ремонт"><Link className={btn('secondary')} to="/orders/phone-new">Телефон под заказ</Link></PageHeader>
       <p className="mb-3 text-sm text-muted">Клиент → устройство и неисправность → условия приёма</p>
       {prefillNote && <p role="status" className="mb-3 rounded-lg border border-accent-line bg-accent-soft p-3 text-sm">{prefillNote}</p>}
       {error && <p role="alert" className="mb-4 rounded-md border border-danger bg-danger-soft p-3 text-danger">{error}{createdId && <> <Link className="underline" to={`/orders/${createdId}`}>Открыть заказ</Link></>}</p>}

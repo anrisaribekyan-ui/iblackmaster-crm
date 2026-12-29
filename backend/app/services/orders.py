@@ -121,6 +121,8 @@ def add_position(
     Для запчасти со склада по умолчанию берётся средняя цена склада.
     """
     ensure_editable(order)
+    if order.order_type.is_phone_preorder:
+        raise BusinessError("Для заказа телефона используйте отдельную форму")
     qty = stock.to_qty(quantity)
     nom = db.get(Nomenclature, nomenclature_id) if nomenclature_id else None
     if nomenclature_id and nom is None:
@@ -172,6 +174,8 @@ def add_position(
 
 def remove_position(db: Session, order: Order, position: OrderPosition, employee: Employee) -> None:
     ensure_editable(order)
+    if order.order_type.is_phone_preorder:
+        raise BusinessError("Нельзя удалить единственную позицию заказа телефона")
     if position.order_id != order.id:
         raise BusinessError("Позиция не из этого заказа")
     if position.store_id and position.nomenclature_id:
@@ -332,6 +336,14 @@ def change_status(
         return
     if not new_status.is_active:
         raise BusinessError("Статус отключён")
+    preorder = order.order_type.is_phone_preorder
+    if preorder != new_status.is_phone_preorder:
+        raise BusinessError("Статус не относится к этому типу заказа")
+    if preorder and new_status.group == StatusGroup.CLOSED:
+        if order.debt != 0:
+            raise BusinessError("Перед выдачей полностью оплатите заказ (или верните переплату)")
+        if len(order.positions) != 1 or order.total_purchase <= 0 or order.total_price <= 0:
+            raise BusinessError("Перед выдачей укажите фактическую себестоимость телефона")
     role_id = employee.role_id
     if not employee.is_owner:
         if not _role_can(old, role_id, "change"):
@@ -383,6 +395,8 @@ def pay(
 ) -> Transaction:
     if order.is_deleted:
         raise BusinessError("Заказ удалён")
+    if order.order_type.is_phone_preorder and money.to_money(amount) > order.debt:
+        raise BusinessError("Сумма превышает остаток к оплате")
     tx = money.create_transaction(
         db,
         cash_register_id=cash_register_id,

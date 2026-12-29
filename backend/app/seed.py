@@ -114,6 +114,10 @@ def seed(db: Session, demo: bool = False, owner_password: str | None = None) -> 
         for f in DATA["form_fields"][type_name]:
             db.add(FormField(order_type_id=ot.id, items=items.get(f["key"]), **f))
 
+    from app.services.phone_preorders import seed_phone_preorders
+
+    seed_phone_preorders(db)
+
     roles = {}
     for r in DATA["roles"]:
         role = Role(

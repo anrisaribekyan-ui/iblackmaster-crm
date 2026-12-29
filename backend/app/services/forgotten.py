@@ -35,7 +35,7 @@ def ready_orders(
         select(Order, OrderStatus, Counteragent)
         .join(OrderStatus, OrderStatus.id == Order.status_id)
         .join(Counteragent, Counteragent.id == Order.counteragent_id)
-        .where(OrderStatus.group == StatusGroup.FINISH, Order.is_deleted.is_(False))
+        .where(OrderStatus.group == StatusGroup.FINISH, OrderStatus.is_phone_preorder.is_(False), Order.is_deleted.is_(False))
     )
     if allowed_locations:
         query = query.where(Order.location_id.in_(allowed_locations))

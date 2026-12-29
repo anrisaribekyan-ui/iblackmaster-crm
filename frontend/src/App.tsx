@@ -24,6 +24,7 @@ const CounteragentsPage = lazy(() => import('./pages/compendiums/CounteragentsPa
 const DictionaryPage = lazy(() => import('./components/DictionaryPage'))
 const OrdersPage = lazy(() => import('./pages/OrdersPage'))
 const OrderCreatePage = lazy(() => import('./pages/OrderCreatePage'))
+const PhonePreorderPage = lazy(() => import('./pages/PhonePreorderPage'))
 const OrderDetailPage = lazy(() => import('./pages/OrderDetailPage'))
 const TasksPage = lazy(() => import('./pages/TasksPage'))
 const PurchasesPage = lazy(() => import('./pages/PurchasesPage'))
@@ -101,6 +102,7 @@ export default function App() {
             <Route path="orders">
               <Route index element={<OrdersPage />} />
               <Route path="new" element={<OrderCreatePage />} />
+              <Route path="phone-new" element={<PhonePreorderPage />} />
               <Route path="forgotten" element={<ForgottenPage />} />
               <Route path=":orderId" element={<OrderDetailPage />} />
             </Route>

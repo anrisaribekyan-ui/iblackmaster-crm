@@ -38,6 +38,7 @@ class OrderStatusOut(BaseModel):
     comment_mode: str
     role_access: dict
     is_active: bool
+    is_phone_preorder: bool
 
 
 def get_order_status(db: DbSession, status_id: int) -> OrderStatus:
@@ -78,6 +79,8 @@ def create_order_status(data: OrderStatusIn, db: DbSession):
 @router.put("/{status_id}", response_model=OrderStatusOut, dependencies=[Depends(require("settingAccess"))])
 def update_order_status(status_id: int, data: OrderStatusIn, db: DbSession):
     status = get_order_status(db, status_id)
+    if status.is_phone_preorder and data.group != status.group:
+        raise BusinessError("Нельзя менять этап системного статуса заказа телефона")
     for field, value in data.model_dump().items():
         setattr(status, field, value)
     db.commit()
@@ -87,6 +90,8 @@ def update_order_status(status_id: int, data: OrderStatusIn, db: DbSession):
 @router.delete("/{status_id}", status_code=204, dependencies=[Depends(require("settingAccess"))])
 def delete_order_status(status_id: int, db: DbSession):
     status = get_order_status(db, status_id)
+    if status.is_phone_preorder:
+        raise BusinessError("Системные статусы заказа телефона нельзя удалять")
     if status.group != StatusGroup.CLOSED and db.scalar(
         select(Order.id).where(Order.status_id == status_id).limit(1)
     ) is not None:
@@ -95,6 +100,7 @@ def delete_order_status(status_id: int, db: DbSession):
         select(OrderStatus.id).where(
             OrderStatus.group == status.group,
             OrderStatus.is_active.is_(True),
+            OrderStatus.is_phone_preorder.is_(False),
         )
     ).all()
     if len(active_statuses) <= 1:

@@ -23,6 +23,7 @@ from app.models import (
     OrderPosition,
     OrderStatus,
     Sale,
+    OrderType,
     SalaryEvent,
     SalaryRule,
     StatusGroup,
@@ -50,9 +51,13 @@ def pick_rule(
     """Самое узкое подходящее правило сотрудника для вида начисления."""
     best: SalaryRule | None = None
     best_score = -1
+    order_type = db.get(OrderType, order_type_id) if order_type_id is not None else None
+    preorder = bool(order_type and order_type.is_phone_preorder)
     for rule in db.scalars(
         select(SalaryRule).where(SalaryRule.employee_id == employee_id, SalaryRule.kind == kind)
     ):
+        if preorder and rule.order_type_id != order_type_id:
+            continue  # розничную поставку не оплачиваем по общим правилам ремонта
         if rule.location_id is not None and rule.location_id != location_id:
             continue
         if rule.order_type_id is not None and rule.order_type_id != order_type_id:

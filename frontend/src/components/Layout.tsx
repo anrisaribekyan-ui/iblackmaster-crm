@@ -320,6 +320,10 @@ function MobileTabBar({ onMore, canCreate }: { onMore: () => void; canCreate: bo
                 <span><b className="block">Новый заказ</b><small className="text-muted">принять устройство в ремонт</small></span>
               </button>
             )}
+            {canCreate && <button className="flex items-center gap-3 rounded-2xl bg-surface p-4 text-left shadow-xl" onClick={() => go('/orders/phone-new')}>
+              <span className="grid h-11 w-11 place-items-center rounded-xl bg-accent-soft text-accent-strong"><Icon name="orders" className="h-6 w-6" /></span>
+              <span><b className="block">Телефон под заказ</b><small className="text-muted">бронь, предоплата, поставка</small></span>
+            </button>}
             <button className="flex items-center gap-3 rounded-2xl bg-surface p-4 text-left shadow-xl" onClick={() => go('/sales')}>
               <span className="grid h-11 w-11 place-items-center rounded-xl bg-ink text-white"><Icon name="sales" className="h-6 w-6" /></span>
               <span><b className="block">Продажа</b><small className="text-muted">плитки ходовых товаров</small></span>

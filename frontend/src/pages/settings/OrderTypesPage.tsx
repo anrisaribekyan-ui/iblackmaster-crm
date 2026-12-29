@@ -5,7 +5,7 @@ import { useAuth } from '../../auth'
 import Modal from '../../components/Modal'
 import Skeleton from '../../components/Skeleton'
 
-type OrderType = { id: number; name: string; sort: number; is_active: boolean }
+type OrderType = { id: number; name: string; sort: number; is_active: boolean; is_phone_preorder?: boolean }
 type DataType = 'string' | 'text' | 'date' | 'dateTime' | 'boolean' | 'number' | 'money' | 'enum' | 'multiple'
 type FormField = {
   id?: number
@@ -67,7 +67,7 @@ export default function OrderTypesPage() {
     setLoading(true)
     setError('')
     try {
-      const result = await api.get<OrderType[]>('/order-types')
+      const result = (await api.get<OrderType[]>('/order-types')).filter(type => !type.is_phone_preorder)
       setTypes(result)
       setSelectedTypeId((current) =>
         current === null || !result.some((item) => item.id === current)
