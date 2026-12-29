@@ -15,7 +15,7 @@ const dateIso = (value: string | Date) => new Intl.DateTimeFormat('sv-SE', {
   timeZone: 'Europe/Moscow', year: 'numeric', month: '2-digit', day: '2-digit',
 }).format(new Date(value))
 
-type Terms = { model: string; storage: string; color: string; delivery_date: string; handover_date: string; selling_price: string; reference_price: string; purchase_price: string; note: string }
+type Terms = { model: string; storage: string; color: string; delivery_date: string; handover_date: string; preferred_payment: string; selling_price: string; reference_price: string; purchase_price: string; note: string }
 type Location = { id: number; name: string }
 type Register = { id: number; name: string; location_id: number | null; accepts_cash: boolean; accepts_bank: boolean }
 type Client = { id: number; name: string; phones: string | null }
@@ -38,7 +38,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   return <Card className="p-4 sm:p-5"><h2 className="mb-3 text-lg font-bold">{title}</h2>{children}</Card>
 }
 function blankTerms(): Terms {
-  return { model: '', storage: '', color: '', delivery_date: '', handover_date: '', selling_price: '', reference_price: '', purchase_price: '', note: '' }
+  return { model: '', storage: '', color: '', delivery_date: '', handover_date: '', preferred_payment: 'cash', selling_price: '', reference_price: '', purchase_price: '', note: '' }
 }
 function payload(terms: Terms) {
   return {
@@ -66,6 +66,7 @@ function TermsFields({ terms, setTerms, creating = false, discount, cost, priceE
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Согласованная цена, ₽"><input className={input + ' num font-semibold'} type="number" min="1" max="10000000" step="1" required disabled={!priceEditable} value={terms.selling_price} placeholder="155000" onChange={(e) => change('selling_price', e.target.value)} /></Field>
         {(discount || terms.reference_price) && <Field label="Обычная цена до скидки, ₽ (если действительна)"><input className={input + ' num'} type="number" min={Math.max(1, Number(terms.selling_price) || 1)} max="10000000" step="1" disabled={!discount || !priceEditable} value={terms.reference_price} placeholder="175150" onChange={(e) => change('reference_price', e.target.value)} /></Field>}
+        <Field label="Предпочтительный способ расчёта"><select className={input} value={terms.preferred_payment} onChange={(e) => change('preferred_payment', e.target.value)}><option value="cash">Наличными</option><option value="bank">Безналичными</option><option value="mixed">Смешанный</option><option value="unspecified">Не согласован</option></select></Field>
         {cost && <Field label="Себестоимость, ₽ (внутреннее поле)"><input className={input + ' num'} type="number" min="1" max="10000000" step="1" value={terms.purchase_price} disabled={!priceEditable} placeholder="Можно указать позже" onChange={(e) => change('purchase_price', e.target.value)} /></Field>}
       </div>
       <p className="mt-3 text-xs text-muted">Цена одинакова при оплате наличными и безналичными. Указывайте только действительную скидку. Себестоимость нужна до выдачи для правильного расчёта прибыли.</p>
@@ -77,8 +78,8 @@ function PaymentFields({ registers, locationId, bank, setBank, registerId, setRe
 }) {
   const choices = registers.filter(r => (r.location_id === null || r.location_id === locationId) && (bank ? r.accepts_bank : r.accepts_cash))
   return <div className="grid gap-3 sm:grid-cols-2">
-    <Field label="Способ оплаты"><select className={input} value={bank ? 'bank' : 'cash'} onChange={e => { setBank(e.target.value === 'bank'); setRegisterId('') }}><option value="cash">Наличными</option><option value="bank">Безналичными</option></select></Field>
-    <Field label="Касса"><select className={input} required value={registerId} onChange={e => setRegisterId(e.target.value)}><option value="">Выберите кассу</option>{choices.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select></Field>
+    <Field label="Способ оплаты"><select aria-label="Способ оплаты" className={input} value={bank ? 'bank' : 'cash'} onChange={e => { setBank(e.target.value === 'bank'); setRegisterId('') }}><option value="cash">Наличными</option><option value="bank">Безналичными</option></select></Field>
+    <Field label="Касса"><select aria-label="Касса" className={input} required value={registerId} onChange={e => setRegisterId(e.target.value)}><option value="">Выберите кассу</option>{choices.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select></Field>
     {!choices.length && <p className="text-sm text-danger sm:col-span-2">Нет доступной кассы для выбранного способа оплаты.</p>}
   </div>
 }
@@ -233,7 +234,7 @@ export function PhonePreorderDetail({ detail, refresh, onDismiss }: { detail: De
   const edit = () => {
     setTerms({
       model: String(order.model || ''), storage: String(custom.storage || ''), color: String(order.color || ''),
-      delivery_date: order.deadline ? dateIso(String(order.deadline)) : '', handover_date: String(custom.handover_date || ''),
+      delivery_date: order.deadline ? dateIso(String(order.deadline)) : '', handover_date: String(custom.handover_date || ''), preferred_payment: String(custom.preferred_payment || 'unspecified'),
       selling_price: String(p?.sold_price || order.total_price), reference_price: Number(p?.price) > Number(p?.sold_price) ? String(p.price) : '',
       purchase_price: '', note: String(order.note || ''),
     })

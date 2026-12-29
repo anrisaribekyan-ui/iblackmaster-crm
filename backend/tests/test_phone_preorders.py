@@ -15,13 +15,13 @@ def params(db, *, deposit=25000, cost=130000):
         "phone": "89160000001", "model": "Apple iPhone 17 Pro Max",
         "storage": "256 ГБ", "color": "Silver", "delivery_date": (datetime.now(timezone.utc) + timedelta(days=5)).date().isoformat(),
         "handover_date": (datetime.now(timezone.utc) + timedelta(days=7)).date().isoformat(),
-        "selling_price": 155000, "reference_price": 175150, "purchase_price": cost,
+        "preferred_payment": "cash", "selling_price": 155000, "reference_price": 175150, "purchase_price": cost,
         "prepayment": deposit, "cash_register_id": register.id, "note": "Приватная тестовая заметка",
     }
 
 
 def terms(body):
-    return {k:v for k,v in body.items() if k in {"model","storage","color","delivery_date","handover_date","selling_price","reference_price","purchase_price","note"}}
+    return {k:v for k,v in body.items() if k in {"model","storage","color","delivery_date","handover_date","preferred_payment","selling_price","reference_price","purchase_price","note"}}
 
 
 def create(client, headers, body):
@@ -59,6 +59,7 @@ def test_preorder_full_flow(client, auth_headers, db):
     assert "Страница 2 из 2" in receipt.text
     assert "Приватная тестовая заметка" not in receipt.text
     assert "Цена едина" in receipt.text
+    assert "Предпочтительный способ расчёта: наличными" in receipt.text
     assert not db.get(Order, oid).master_id
 
     regular = db.scalar(select(OrderStatus).where(OrderStatus.is_phone_preorder.is_(False)))

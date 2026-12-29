@@ -619,6 +619,7 @@ class PhonePreorderTerms(BaseModel):
     color: str = Field(default="", max_length=50)
     delivery_date: date
     handover_date: date
+    preferred_payment: Literal["cash", "bank", "mixed", "unspecified"] = "unspecified"
     selling_price: Rubles = Field(gt=0, le=Decimal("10000000"))
     reference_price: Rubles | None = Field(default=None, gt=0, le=Decimal("10000000"))
     purchase_price: Rubles | None = Field(default=None, gt=0, le=Decimal("10000000"))
@@ -730,7 +731,7 @@ def create_phone_preorder(data: PhonePreorderCreate, db: DbSession, me: CurrentE
         device_type="Смартфон", model=data.model, color=data.color or None,
         note=data.note or None, deadline=phone_order_deadline(data.delivery_date),
         created_by_id=me.id, manager_id=me.id,
-        custom_fields={"storage": data.storage, "handover_date": data.handover_date.isoformat(), "initial_prepayment": str(data.prepayment)},
+        custom_fields={"storage": data.storage, "handover_date": data.handover_date.isoformat(), "preferred_payment": data.preferred_payment, "initial_prepayment": str(data.prepayment)},
     )
     db.add(order)
     db.flush()
@@ -773,10 +774,10 @@ def update_phone_preorder(order_id: int, data: PhonePreorderTerms, db: DbSession
             phone_item_name(data) != position.name) and not has_permission(me, "changeOrderPositionAccess"):
         raise Forbidden("Нет права менять позицию заказа")
     previous = {"model": order.model, "color": order.color, "storage": (order.custom_fields or {}).get("storage"),
-                "deadline": order.deadline, "handover_date": (order.custom_fields or {}).get("handover_date"), "note": order.note}
+                "deadline": order.deadline, "handover_date": (order.custom_fields or {}).get("handover_date"), "preferred_payment": (order.custom_fields or {}).get("preferred_payment"), "note": order.note}
     order.model = data.model
     order.color = data.color or None
-    order.custom_fields = {**(order.custom_fields or {}), "storage": data.storage, "handover_date": data.handover_date.isoformat()}
+    order.custom_fields = {**(order.custom_fields or {}), "storage": data.storage, "handover_date": data.handover_date.isoformat(), "preferred_payment": data.preferred_payment}
     order.deadline = phone_order_deadline(data.delivery_date)
     order.note = data.note or None
     position.name = phone_item_name(data)
@@ -784,7 +785,7 @@ def update_phone_preorder(order_id: int, data: PhonePreorderTerms, db: DbSession
         db, order, position, me, price=reference, sold_price=data.selling_price,
         purchase_price=data.purchase_price,
     )
-    current = {"model": order.model, "color": order.color, "storage": data.storage, "deadline": order.deadline, "handover_date": (order.custom_fields or {}).get("handover_date"), "note": order.note}
+    current = {"model": order.model, "color": order.color, "storage": data.storage, "deadline": order.deadline, "handover_date": (order.custom_fields or {}).get("handover_date"), "preferred_payment": (order.custom_fields or {}).get("preferred_payment"), "note": order.note}
     changes = {key: [history_value(value), history_value(current[key])] for key, value in previous.items() if value != current[key]}
     if changes:
         order_service.add_history(db, order, "info_changed", me, **changes)
