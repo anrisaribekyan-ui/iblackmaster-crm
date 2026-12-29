@@ -155,8 +155,8 @@ class Importer:
         if self.owner is None:
             raise SystemExit("Нет владельца в базе — сначала запустите сид: python -m app.seed")
         self.locations = {loc.name: loc for loc in db.scalars(select(Location))}
-        self.statuses = {s.name.strip().casefold(): s for s in db.scalars(select(OrderStatus))}
-        self.types = {t.name.strip().casefold(): t for t in db.scalars(select(OrderType))}
+        self.statuses = {s.name.strip().casefold(): s for s in db.scalars(select(OrderStatus).where(OrderStatus.is_phone_preorder.is_(False)))}
+        self.types = {t.name.strip().casefold(): t for t in db.scalars(select(OrderType).where(OrderType.is_phone_preorder.is_(False)))}
         self.how_knows = {h.name.strip().casefold(): h for h in db.scalars(select(HowKnow))}
         self.ca_types = {t.name.strip().casefold(): t for t in db.scalars(select(CounteragentType))}
         self.employees: dict[str, Employee | None] = {}
@@ -302,6 +302,9 @@ class Importer:
         location = self.location(row["Локация"])
         number = self.number_for(row, location)
         if not number:
+            return
+        if number in self.orders and self.orders[number].order_type.is_phone_preorder:
+            self.stats["заказы телефонов, не тронуты"] += 1
             return
         if self.protect_locations and number in self.orders and any(key in location.name.casefold() for key in self.protect_locations):
             self.stats["уже в CRM, не тронуты"] += 1

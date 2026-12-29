@@ -189,6 +189,7 @@ class OrderDetailStatus(BaseModel):
 class OrderDetailType(BaseModel):
     id: int
     name: str
+    is_phone_preorder: bool = False
 
 
 class OrderDetailEmployee(BaseModel):
@@ -464,10 +465,12 @@ def list_orders(
             Order.deadline.is_not(None),
             Order.deadline < datetime.now(timezone.utc),
             OrderStatus.group != StatusGroup.CLOSED,
+            or_(OrderStatus.is_phone_preorder.is_(False), OrderStatus.group != StatusGroup.FINISH),
         )
     elif overdue is False:
         query = query.where(
-            or_(Order.deadline.is_(None), Order.deadline >= datetime.now(timezone.utc), OrderStatus.group == StatusGroup.CLOSED)
+            or_(Order.deadline.is_(None), Order.deadline >= datetime.now(timezone.utc), OrderStatus.group == StatusGroup.CLOSED,
+                (OrderStatus.is_phone_preorder.is_(True) & (OrderStatus.group == StatusGroup.FINISH)))
         )
 
     # Поиск, счётчики вкладок и страницы считает база: раньше сюда целиком грузились все заказы (13 тыс.) — 1,5 с на запрос
@@ -537,6 +540,7 @@ def list_orders(
                 "closed_at": order.closed_at,
                 "retrospective_entered_at": retrospective_created.get(order.id),
                 "order_type_id": order.order_type_id,
+                "is_phone_preorder": status.is_phone_preorder,
                 "device_type": order.device_type,
                 "brand": order.brand,
                 "model": order.model,
@@ -558,6 +562,8 @@ def list_orders(
 def create_order(data: OrderCreate, db: DbSession, me: CurrentEmployee):
     check_location(me, data.location_id)
     order_type = get_order_type(db, data.order_type_id)
+    if order_type.is_phone_preorder:
+        raise BusinessError("Для заказа телефона используйте отдельную форму")
     counteragent = resolve_counteragent(db, data.counteragent)
     validate_required_fields(db, order_type.id, data, counteragent)
     master = get_employee(db, data.master_id, "Мастер")
@@ -575,7 +581,7 @@ def create_order(data: OrderCreate, db: DbSession, me: CurrentEmployee):
 
     first_status = db.scalars(
         select(OrderStatus)
-        .where(OrderStatus.group == StatusGroup.NEW, OrderStatus.is_active.is_(True))
+        .where(OrderStatus.group == StatusGroup.NEW, OrderStatus.is_active.is_(True), OrderStatus.is_phone_preorder.is_(False))
         .order_by(OrderStatus.sort, OrderStatus.id)
     ).first()
     if first_status is None:
@@ -603,6 +609,188 @@ def create_order(data: OrderCreate, db: DbSession, me: CurrentEmployee):
         notification_service.enqueue_status(db, order, first_status, me.id)  # SMS «Заказ принят», если включено
     db.commit()
     return OrderCreateOut(id=order.id, number=order.number)
+
+
+class PhonePreorderTerms(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    model: str = Field(min_length=1, max_length=160)
+    storage: str = Field(default="", max_length=30)
+    color: str = Field(default="", max_length=50)
+    delivery_date: date
+    handover_date: date
+    selling_price: Rubles = Field(gt=0, le=Decimal("10000000"))
+    reference_price: Rubles | None = Field(default=None, gt=0, le=Decimal("10000000"))
+    purchase_price: Rubles | None = Field(default=None, gt=0, le=Decimal("10000000"))
+    note: str = Field(default="", max_length=1000)
+
+    @model_validator(mode="after")
+    def valid_prices(self):
+        if self.handover_date < self.delivery_date:
+            raise ValueError("Срок передачи не может быть раньше даты поступления")
+        if self.selling_price <= 0 or (
+            self.reference_price is not None and self.reference_price < self.selling_price
+        ):
+            raise ValueError("Обычная цена не может быть ниже согласованной")
+        return self
+
+
+class PhonePreorderCreate(PhonePreorderTerms):
+    location_id: int
+    first_name: str = Field(default="", max_length=100)
+    last_name: str = Field(default="", max_length=100)
+    phone: str = Field(min_length=5, max_length=50)
+    counteragent_id: int | None = None
+    prepayment: Rubles = Field(default=Decimal("0"), ge=0)
+    cash_register_id: int | None = None
+    is_bank: bool = False
+
+    @model_validator(mode="after")
+    def valid_customer_and_deposit(self):
+        if self.prepayment < 0 or self.prepayment > self.selling_price:
+            raise ValueError("Предоплата не может превышать цену")
+        if self.prepayment > 0 and self.cash_register_id is None:
+            raise ValueError("Выберите кассу для предоплаты")
+        if self.counteragent_id is None and (not self.first_name or not self.last_name):
+            raise ValueError("Укажите имя и фамилию клиента")
+        return self
+
+
+def phone_order_deadline(day: date) -> datetime:
+    # Ориентировочная дата поставки заканчивается в 23:59 по Москве.
+    return datetime.combine(day, time.max, tzinfo=timezone(timedelta(hours=3))).astimezone(timezone.utc)
+
+
+def phone_item_name(data: PhonePreorderTerms) -> str:
+    return " · ".join(v for v in (data.model, data.storage, data.color) if v)
+
+
+def check_phone_preorder_prices(data: PhonePreorderTerms, me: Employee, existing_price=None, existing_reference=None):
+    if data.purchase_price is not None and not has_permission(me, "orderPurchasePriceAccess"):
+        raise Forbidden("Нет права менять себестоимость")
+    reference = data.reference_price or data.selling_price
+    if reference > data.selling_price and (
+        existing_price != data.selling_price or existing_reference != reference
+    ) and not has_permission(me, "discountSaleAccess"):
+        raise Forbidden("Нет права устанавливать скидку")
+
+
+def lock_phone_order(db: DbSession, order: Order) -> Order:
+    # Сериализуем изменение суммы, оплаты и выдачи одной заявки.
+    locked = db.scalar(select(Order).where(Order.id == order.id).with_for_update().execution_options(populate_existing=True))
+    if locked is None or locked.is_deleted:
+        raise NotFound("Заказ")
+    return locked
+
+
+@router.post("/phone-preorder", response_model=OrderCreateOut, dependencies=[Depends(require("createOrderAccess"))])
+def create_phone_preorder(data: PhonePreorderCreate, db: DbSession, me: CurrentEmployee):
+    check_location(me, data.location_id)
+    if scope_of(me, "orders") == "none":
+        raise Forbidden("Нет доступа к заказам")
+    location = db.get(Location, data.location_id)
+    if location is None or not location.is_active:
+        raise NotFound("Локация")
+    if data.delivery_date < datetime.now(timezone(timedelta(hours=3))).date():
+        raise BusinessError("Дата поставки не может быть в прошлом")
+    check_phone_preorder_prices(data, me)
+    phone = normalize_phone(data.phone)
+    if not phone or not 10 <= len(phone) <= 15:
+        raise BusinessError("Укажите действительный телефон клиента")
+    if data.counteragent_id is not None:
+        # Используем выбранного клиента только если он действительно доступен и номер совпадает.
+        from app.api.counteragents import visible_query, phones_match
+        query = visible_query(me)
+        counteragent = db.scalar(query.where(Counteragent.id == data.counteragent_id)) if query is not None else None
+        if counteragent is None or not phones_match(counteragent, phone):
+            raise BusinessError("Выбранный клиент недоступен или номер не совпадает")
+    else:
+        counteragent = resolve_counteragent(db, CounteragentRefIn(
+            name=f"{data.last_name} {data.first_name}", phones=phone,
+        ))
+    order_type = db.scalar(select(OrderType).where(OrderType.is_phone_preorder.is_(True), OrderType.is_active.is_(True)))
+    first_status = db.scalar(select(OrderStatus).where(
+        OrderStatus.is_phone_preorder.is_(True), OrderStatus.group == StatusGroup.NEW,
+        OrderStatus.is_active.is_(True),
+    ))
+    if order_type is None or first_status is None:
+        raise BusinessError("Тип заказа телефона не настроен")
+    register = None
+    if data.prepayment > 0:
+        if not has_permission(me, "operationCashRegisterAccess"):
+            raise Forbidden("Нет права принимать предоплату")
+        register = get_order_cash_register(db, me, data.cash_register_id)
+        if register.location_id not in (None, data.location_id):
+            raise BusinessError("Касса другой локации")
+        if (data.is_bank and not register.accepts_bank) or (not data.is_bank and not register.accepts_cash):
+            raise BusinessError("Касса не принимает выбранный способ оплаты")
+    order = Order(
+        number=order_service.next_order_number(db), location_id=data.location_id,
+        order_type=order_type, status=first_status, counteragent=counteragent,
+        device_type="Смартфон", model=data.model, color=data.color or None,
+        note=data.note or None, deadline=phone_order_deadline(data.delivery_date),
+        created_by_id=me.id, manager_id=me.id,
+        custom_fields={"storage": data.storage, "handover_date": data.handover_date.isoformat(), "initial_prepayment": str(data.prepayment)},
+    )
+    db.add(order)
+    db.flush()
+    # Одна товарная позиция, без списания со склада: устройство ещё заказывается.
+    position = OrderPosition(
+        order_id=order.id, name=phone_item_name(data), is_work=False,
+        quantity=Decimal("1"), price=data.reference_price or data.selling_price,
+        sold_price=data.selling_price, purchase_price=data.purchase_price or Decimal("0"),
+        guarantee_days=0,
+    )
+    order.positions.append(position)
+    db.flush()
+    order_service.recalc_totals(order)
+    order_service.add_history(db, order, "created", me, status_id=first_status.id)
+    order_service.add_history(db, order, "add_product", me, text=f"Телефон под заказ: {position.name}", position_id=position.id)
+    if register is not None:
+        order_service.pay(db, order, me, cash_register_id=register.id, amount=data.prepayment,
+                          is_bank=data.is_bank, note="Первоначальная предоплата за телефон")
+        order.has_prepayment = True
+    salary_service.recalc_order(db, order)
+    db.commit()
+    return OrderCreateOut(id=order.id, number=order.number)
+
+
+@router.put("/{order_id}/phone-preorder", dependencies=[Depends(require("changeOrderInfoAccess"))])
+def update_phone_preorder(order_id: int, data: PhonePreorderTerms, db: DbSession, me: CurrentEmployee):
+    order = get_order_for_employee(db, order_id, me)
+    if not order.order_type.is_phone_preorder:
+        raise BusinessError("Это не заказ телефона")
+    order = lock_phone_order(db, order)
+    order_service.ensure_editable(order)
+    if len(order.positions) != 1:
+        raise BusinessError("Нарушена структура заказа телефона")
+    position = order.positions[0]
+    reference = data.reference_price or data.selling_price
+    check_phone_preorder_prices(data, me, position.sold_price, position.price)
+    if data.selling_price < order.paid:
+        raise BusinessError("Цена ниже полученной оплаты. Сначала оформите возврат разницы")
+    if (reference != position.price or data.selling_price != position.sold_price or data.purchase_price is not None or
+            phone_item_name(data) != position.name) and not has_permission(me, "changeOrderPositionAccess"):
+        raise Forbidden("Нет права менять позицию заказа")
+    previous = {"model": order.model, "color": order.color, "storage": (order.custom_fields or {}).get("storage"),
+                "deadline": order.deadline, "handover_date": (order.custom_fields or {}).get("handover_date"), "note": order.note}
+    order.model = data.model
+    order.color = data.color or None
+    order.custom_fields = {**(order.custom_fields or {}), "storage": data.storage, "handover_date": data.handover_date.isoformat()}
+    order.deadline = phone_order_deadline(data.delivery_date)
+    order.note = data.note or None
+    position.name = phone_item_name(data)
+    order_service.update_position_price(
+        db, order, position, me, price=reference, sold_price=data.selling_price,
+        purchase_price=data.purchase_price,
+    )
+    current = {"model": order.model, "color": order.color, "storage": data.storage, "deadline": order.deadline, "handover_date": (order.custom_fields or {}).get("handover_date"), "note": order.note}
+    changes = {key: [history_value(value), history_value(current[key])] for key, value in previous.items() if value != current[key]}
+    if changes:
+        order_service.add_history(db, order, "info_changed", me, **changes)
+    salary_service.recalc_order(db, order)
+    db.commit()
+    return {"ok": True}
 
 
 @router.get("/{order_id}", response_model=OrderDetailOut)
@@ -640,13 +828,16 @@ def get_order(order_id: int, db: DbSession, me: CurrentEmployee):
         .order_by(Transaction.date.desc(), Transaction.id.desc())
     ).all()
 
+    order_data = model_values(order)
+    if order_type.is_phone_preorder and not can_view_purchase:
+        order_data["total_purchase"] = None
     return OrderDetailOut(
-        order=model_values(order),
+        order=order_data,
         status={
             "id": status.id, "group": status.group, "name": status.name, "color": status.color,
             "sms": status_sms(db, [order.id]).get(order.id),
         },
-        order_type={"id": order_type.id, "name": order_type.name},
+        order_type={"id": order_type.id, "name": order_type.name, "is_phone_preorder": order_type.is_phone_preorder},
         counteragent={"id": counteragent.id, "name": counteragent.name, "phones": counteragent.phones, "balance": counteragent.balance},
         master={"id": master.id, "short_name": master.short_name} if master else None,
         manager={"id": manager.id, "short_name": manager.short_name} if manager else None,
@@ -681,13 +872,16 @@ def print_order_receipt(order_id: int, request: Request, db: DbSession, me: Curr
 
     return templates.TemplateResponse(
         request=request,
-        name="receipt.html",
+        name="phone_preorder.html" if order.order_type.is_phone_preorder else "receipt.html",
         context={
             "company": company,
             "location": location,
             "order": order,
             "counteragent": counteragent,
             "master": master,
+            "manager": db.get(Employee, order.manager_id) if order.manager_id else None,
+            "delivery_date": order.deadline.astimezone(timezone(timedelta(hours=3))).strftime("%d.%m.%Y") if order.deadline else "",
+            "created_date": order.created_at.astimezone(timezone(timedelta(hours=3))).strftime("%d.%m.%Y"),
         },
     )
 
@@ -698,6 +892,8 @@ def print_order_receipt(order_id: int, request: Request, db: DbSession, me: Curr
 )
 def update_order(order_id: int, data: OrderUpdate, db: DbSession, me: CurrentEmployee):
     order = get_order_for_employee(db, order_id, me)
+    if order.order_type.is_phone_preorder:
+        raise BusinessError("Для изменения заказа телефона используйте его отдельную форму")
     values = data.model_dump(exclude_unset=True)
     changes = {}
     for field, value in values.items():
@@ -716,7 +912,8 @@ def update_order(order_id: int, data: OrderUpdate, db: DbSession, me: CurrentEmp
             if value is None or db.get(Location, value) is None:
                 raise NotFound("Локация")
         elif field == "order_type_id" and value is not None:
-            get_order_type(db, value)
+            if get_order_type(db, value).is_phone_preorder:
+                raise BusinessError("Нельзя превратить ремонт в заказ телефона")
         elif field == "counteragent_id" and value is not None:
             counteragent = db.get(Counteragent, value)
             if counteragent is None or counteragent.is_deleted:
@@ -736,6 +933,8 @@ def update_order(order_id: int, data: OrderUpdate, db: DbSession, me: CurrentEmp
 )
 def soft_delete_order(order_id: int, db: DbSession, me: CurrentEmployee, data: OrderDeleteIn | None = None):
     order = get_order_for_employee(db, order_id, me)
+    if order.order_type.is_phone_preorder:
+        order = lock_phone_order(db, order)
     order_service.delete_order(db, order, me, data.reason if data else None)
     db.commit()
     return {"ok": True}
@@ -836,6 +1035,8 @@ def add_order_position(order_id: int, data: OrderPositionCreate, db: DbSession, 
 )
 def change_position_performer(order_id: int, position_id: int, data: PerformerIn, db: DbSession, me: CurrentEmployee):
     order = get_order_for_employee(db, order_id, me)
+    if order.order_type.is_phone_preorder:
+        raise BusinessError("Для изменения заказа телефона используйте его отдельную форму")
     position = db.get(OrderPosition, position_id)
     if position is None or position.order_id != order.id:
         raise NotFound("Позиция заказа")
@@ -858,6 +1059,8 @@ def update_order_position_price(
     me: CurrentEmployee,
 ):
     order = get_order_for_employee(db, order_id, me)
+    if order.order_type.is_phone_preorder:
+        raise BusinessError("Для изменения заказа телефона используйте его отдельную форму")
     position = db.get(OrderPosition, position_id)
     if position is None or position.order_id != order.id:
         raise NotFound("Позиция заказа")
@@ -908,6 +1111,8 @@ def delete_order_position(order_id: int, position_id: int, db: DbSession, me: Cu
 @router.put("/{order_id}/discount", dependencies=[Depends(require("discountSaleAccess"))])
 def update_order_discount(order_id: int, data: OrderDiscount, db: DbSession, me: CurrentEmployee):
     order = get_order_for_employee(db, order_id, me)
+    if order.order_type.is_phone_preorder:
+        raise BusinessError("Измените согласованную цену в форме заказа телефона")
     order_service.ensure_editable(order)
     previous_percent = order.discount_percent
     previous_sum = order.discount_sum
@@ -935,6 +1140,8 @@ def update_order_discount(order_id: int, data: OrderDiscount, db: DbSession, me:
 @router.post("/{order_id}/status")
 def change_order_status(order_id: int, data: OrderStatusChange, db: DbSession, me: CurrentEmployee):
     order = get_order_for_employee(db, order_id, me)
+    if order.order_type.is_phone_preorder:
+        order = lock_phone_order(db, order)
     status = db.get(OrderStatus, data.status_id)
     if status is None:
         raise NotFound("Статус заказа")
@@ -980,7 +1187,11 @@ def get_order_cash_register(db: DbSession, me: CurrentEmployee, register_id: int
 )
 def pay_order(order_id: int, data: OrderPayment, db: DbSession, me: CurrentEmployee):
     order = get_order_for_employee(db, order_id, me)
+    if order.order_type.is_phone_preorder:
+        order = lock_phone_order(db, order)
     register = get_order_cash_register(db, me, data.cash_register_id)
+    if order.order_type.is_phone_preorder and register.location_id not in (None, order.location_id):
+        raise BusinessError("Касса другой локации")
     if register.location_id is not None:
         check_location(me, register.location_id)
     transaction = order_service.pay(
@@ -1027,7 +1238,12 @@ def tip_order(order_id: int, data: TipIn, db: DbSession, me: CurrentEmployee):
 )
 def refund_order(order_id: int, data: OrderPayment, db: DbSession, me: CurrentEmployee):
     order = get_order_for_employee(db, order_id, me)
+    if order.order_type.is_phone_preorder:
+        order = lock_phone_order(db, order)
+        order_service.ensure_editable(order)
     register = get_order_cash_register(db, me, data.cash_register_id)
+    if order.order_type.is_phone_preorder and register.location_id not in (None, order.location_id):
+        raise BusinessError("Касса другой локации")
     transaction = order_service.refund(
         db,
         order,
@@ -1048,6 +1264,9 @@ def refund_order(order_id: int, data: OrderPayment, db: DbSession, me: CurrentEm
 )
 def delete_order_payment(order_id: int, tx_id: int, db: DbSession, me: CurrentEmployee):
     order = get_order_for_employee(db, order_id, me)
+    if order.order_type.is_phone_preorder:
+        order = lock_phone_order(db, order)
+        order_service.ensure_editable(order)
     transaction = db.get(Transaction, tx_id)
     if transaction is None or transaction.is_deleted or transaction.order_id != order.id:
         raise NotFound("Оплата заказа")
@@ -1098,7 +1317,7 @@ class ArchiveOrderIn(BaseModel):
 @router.post("/import-archive", dependencies=[Depends(require("settingAccess"))])
 def import_archive_orders(items: list[ArchiveOrderIn], db: DbSession, me: CurrentEmployee):
     """Идемпотентно добавляет закрытые заказы с клиентом «Архив LiveSklad». Касс, склада и зарплаты не трогает."""
-    status = db.scalar(select(OrderStatus).where(OrderStatus.group == StatusGroup.CLOSED).order_by(OrderStatus.id))
+    status = db.scalar(select(OrderStatus).where(OrderStatus.group == StatusGroup.CLOSED, OrderStatus.is_phone_preorder.is_(False)).order_by(OrderStatus.id))
     order_type = db.scalar(select(OrderType).order_by(OrderType.id))
     client = db.scalar(select(Counteragent).where(Counteragent.name == "Архив LiveSklad"))
     if client is None:

@@ -4,7 +4,7 @@ import enum
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import JSON, ForeignKey, Index, String, Text
+from sqlalchemy import JSON, ForeignKey, Index, String, Text, false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import MONEY_STEP, Base, Quantity, TimestampMixin, utcnow
@@ -38,6 +38,7 @@ class OrderType(Base):
     name: Mapped[str] = mapped_column(String(100))
     sort: Mapped[int] = mapped_column(default=0)
     is_active: Mapped[bool] = mapped_column(default=True)
+    is_phone_preorder: Mapped[bool] = mapped_column(default=False, server_default=false())
 
 
 class OrderStatus(Base):
@@ -64,6 +65,7 @@ class OrderStatus(Base):
     comment_mode: Mapped[str] = mapped_column(String(10), default="none")
     role_access: Mapped[dict] = mapped_column(JSON, default=dict)
     is_active: Mapped[bool] = mapped_column(default=True)
+    is_phone_preorder: Mapped[bool] = mapped_column(default=False, server_default=false())
 
 
 class FieldDataType(str, enum.Enum):

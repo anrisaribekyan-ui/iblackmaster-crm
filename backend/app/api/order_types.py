@@ -23,6 +23,7 @@ class OrderTypeOut(BaseModel):
     name: str
     sort: int
     is_active: bool
+    is_phone_preorder: bool
 
 
 class FormFieldIn(BaseModel):
@@ -71,7 +72,7 @@ def list_order_types(db: DbSession, _: CurrentEmployee):
 
 @router.post("", response_model=OrderTypeOut, dependencies=[Depends(require("settingAccess"))])
 def create_order_type(data: OrderTypeIn, db: DbSession):
-    first_type = db.scalars(select(OrderType).where(OrderType.is_active.is_(True)).order_by(OrderType.sort, OrderType.id)).first()
+    first_type = db.scalars(select(OrderType).where(OrderType.is_active.is_(True), OrderType.is_phone_preorder.is_(False)).order_by(OrderType.sort, OrderType.id)).first()
     order_type = OrderType(name=data.name.strip(), sort=data.sort)
     db.add(order_type)
     db.flush()
@@ -104,6 +105,8 @@ def create_order_type(data: OrderTypeIn, db: DbSession):
 @router.put("/{order_type_id}", response_model=OrderTypeOut, dependencies=[Depends(require("settingAccess"))])
 def update_order_type(order_type_id: int, data: OrderTypeIn, db: DbSession):
     order_type = get_active_order_type(db, order_type_id)
+    if order_type.is_phone_preorder:
+        raise BusinessError("Системный тип заказа на телефон нельзя изменить")
     order_type.name = data.name.strip()
     order_type.sort = data.sort
     db.commit()
@@ -113,6 +116,8 @@ def update_order_type(order_type_id: int, data: OrderTypeIn, db: DbSession):
 @router.delete("/{order_type_id}", status_code=204, dependencies=[Depends(require("settingAccess"))])
 def delete_order_type(order_type_id: int, db: DbSession):
     order_type = get_active_order_type(db, order_type_id)
+    if order_type.is_phone_preorder:
+        raise BusinessError("Системный тип заказа на телефон нельзя удалить")
     order_type.is_active = False
     db.commit()
     return Response(status_code=204)
@@ -135,7 +140,8 @@ def list_form_fields(order_type_id: int, db: DbSession, _: CurrentEmployee):
     dependencies=[Depends(require("settingAccess"))],
 )
 def update_form_fields(order_type_id: int, data: list[FormFieldIn], db: DbSession):
-    get_active_order_type(db, order_type_id)
+    if get_active_order_type(db, order_type_id).is_phone_preorder:
+        raise BusinessError("У заказа на телефон отдельная форма")
     existing = db.scalars(select(FormField).where(FormField.order_type_id == order_type_id)).all()
     existing_by_id = {field.id: field for field in existing}
     incoming_name = next((field for field in data if field.key == "name"), None)

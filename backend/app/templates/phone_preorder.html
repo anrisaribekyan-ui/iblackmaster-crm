@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Заявка на поставку телефона {{ order.number }}</title>
+<style>
+@page{size:A4;margin:16mm} *{box-sizing:border-box} body{font:13px/1.5 Arial,sans-serif;color:#161616;margin:0 auto;max-width:178mm}
+.sheet{min-height:250mm;display:flex;flex-direction:column;break-after:page;page-break-after:always}.sheet:last-child{break-after:auto;page-break-after:auto}
+.brand{font-size:20px;font-weight:800;letter-spacing:-.7px}.accent{color:#bc4810}.ref{float:right;color:#555;font-size:12px}
+h1{font-size:24px;line-height:1.15;margin:12mm 0 2mm}h2{font-size:14px;border-bottom:1px solid #d5d5d5;margin:6mm 0 2mm;padding-bottom:1mm}
+p{margin:2mm 0}.grid{display:grid;grid-template-columns:1fr 1fr;gap:6mm}.muted{color:#555}.pricebox{border:1px solid #9a9a9a;border-radius:4mm;padding:5mm;margin:5mm 0}
+.total{font-size:24px;font-weight:700}.amounts{display:grid;grid-template-columns:1fr 1fr;gap:3mm;border-top:1px solid #ddd;padding-top:3mm;margin-top:3mm}
+.sig{margin-top:8mm;display:grid;grid-template-columns:1fr 1fr;gap:9mm}.sig div{padding-top:7mm;border-bottom:1px solid #777}.footer{margin-top:auto;padding-top:7mm;color:#555;font-size:11px}
+@media screen{body{padding:10mm;max-width:210mm}.sheet{min-height:235mm;border-bottom:1px dashed #bbb;margin-bottom:12mm}}
+</style></head>
+<body>
+{% set position = order.positions[0] %}
+{% macro rub(value) %}{{ "{:,.0f}".format(value|float).replace(",", " ") }} ₽{% endmacro %}
+<section class="sheet">
+<header><span class="brand">iBlack<span class="accent">Master</span></span><span class="ref">ЗАЯВКА {{ order.number }} · {{ created_date }}</span></header>
+<h1>Заявка на бронирование<br>и поставку телефона</h1>
+<p class="muted">Лицевая сторона · Согласованные условия заказа</p>
+<div class="grid"><div><h2>Продавец</h2><p><strong>{{ company.name }}</strong></p>{% if company.inn %}<p>ИНН: {{ company.inn }}</p>{% endif %}{% if company.ogrn %}<p>ОГРН / ОГРНИП: {{ company.ogrn }}</p>{% endif %}<p>{{ location.name }}</p>{% if location.address %}<p>{{ location.address }}</p>{% endif %}<p>{{ location.phones or company.phone or '' }}</p>{% if company.email %}<p>{{ company.email }}</p>{% endif %}</div>
+<div><h2>Покупатель</h2><p><strong>{{ counteragent.name }}</strong></p><p>{{ counteragent.phones or '' }}</p>{% if manager %}<p>Менеджер: {{ manager.short_name }}</p>{% endif %}</div></div>
+<h2>Заказанный телефон</h2><p style="font-size:18px;font-weight:700">{{ position.name }}</p>
+<p>Количество: 1 шт.</p><p>Ориентировочная дата поступления: <strong>{{ delivery_date }}</strong></p><p>Передача покупателю не позднее: <strong>{{ order.custom_fields.get("handover_date", "").split("-")|reverse|join(".") }}</strong></p>
+<div class="pricebox">
+{% if position.price > order.total_price %}<p class="muted">Обычная цена: <s>{{ rub(position.price) }}</s> · Скидка {{ rub(position.price - order.total_price) }}</p>{% endif %}
+<p>Согласованная цена{% if position.price > order.total_price %} со скидкой{% endif %}</p>
+<p class="total">{{ rub(order.total_price) }}</p>
+<div class="amounts"><div><span class="muted">Предоплата при оформлении</span><br><strong>{{ rub(order.custom_fields.get('initial_prepayment', 0)) }}</strong></div><div><span class="muted">Всего внесено за заказ</span><br><strong>{{ rub(order.paid) }}</strong></div><div><span class="muted">Остаток к оплате</span><br><strong>{{ rub([order.debt, 0]|max) }}</strong></div></div>
+<p class="muted">Цена едина независимо от способа оплаты.</p>
+</div>
+<p>Покупатель подтверждает наименование товара, цену, ориентировочную дату поступления и согласованный срок передачи. Условия и подтверждение выдачи — на обороте.</p>
+<div class="sig"><span>Покупатель<div></div></span><span>Представитель продавца<div></div></span></div>
+<div class="footer">Заявка № {{ order.number }} · Страница 1 из 2 · Распечатайте два экземпляра. Не является кассовым чеком.</div>
+</section>
+<section class="sheet">
+<header><span class="brand">iBlack<span class="accent">Master</span></span><span class="ref">ЗАЯВКА {{ order.number }} · {{ created_date }}</span></header>
+<h1>Условия заказа и выдачи</h1><p class="muted">Оборотная сторона · {{ position.name }}</p>
+<h2>Поставка и расчёты</h2>
+<p>Продавец организует поставку согласованного телефона. Ориентировочная дата поступления и согласованный крайний срок передачи указаны на лицевой стороне. При изменении срока продавец уведомляет покупателя; новый срок согласовывается с покупателем.</p>
+<p>Предоплата засчитывается в стоимость товара. Оставшаяся сумма оплачивается при выдаче. Фактические платежи подтверждаются кассовыми чеками либо иными предусмотренными законом документами.</p>
+<p>При отмене заказа, нарушении сроков или выявлении недостатков применяются предусмотренные законодательством права покупателя. Заявка не ограничивает этих прав.</p>
+<h2>Подтверждение условий</h2><p>Согласованные условия прочитаны сторонами. Один экземпляр передаётся покупателю, второй остаётся у продавца.</p>
+<div class="sig"><span>Покупатель<div></div></span><span>Представитель продавца<div></div></span></div>
+<h2>Заполняется при фактической выдаче</h2>
+<p>Дата выдачи: ______________________________</p><p>Серийный номер / IMEI: __________________________________________</p><p>Окончательный расчёт: ____________________________________________</p>
+<p>Комплектность / замечания: _____________________________________</p><p>________________________________________________________________</p>
+<div class="sig"><span>Получил телефон<div></div></span><span>Выдал телефон<div></div></span></div>
+<div class="footer">Заявка № {{ order.number }} · Страница 2 из 2 · Телефон продавца: {{ location.phones or company.phone or '' }}</div>
+</section></body></html>

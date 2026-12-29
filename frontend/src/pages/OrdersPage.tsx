@@ -27,6 +27,7 @@ type OrderRow = {
   closed_at: string | null
   retrospective_entered_at?: string | null
   order_type_id: number
+  is_phone_preorder?: boolean
   device_type: string | null
   brand: string | null
   model: string | null
@@ -40,8 +41,8 @@ type OrderRow = {
   is_deleted?: boolean
 }
 type OrderList = { items: OrderRow[]; total: number; counts: Record<Exclude<Tab, 'all'>, number> }
-type StatusGroup = { group: string; title: string; statuses: { id: number; name: string; color: string; comment_mode?: string; role_access?: Record<string, { view?: boolean; set?: boolean; change?: boolean }> }[] }
-type OrderType = { id: number; name: string }
+type StatusGroup = { group: string; title: string; statuses: { id: number; name: string; color: string; comment_mode?: string; is_phone_preorder?: boolean; role_access?: Record<string, { view?: boolean; set?: boolean; change?: boolean }> }[] }
+type OrderType = { id: number; name: string; is_phone_preorder?: boolean }
 type Employee = { id: number; short_name: string }
 
 const tabs: { key: Tab; label: string }[] = [
@@ -346,7 +347,7 @@ export default function OrdersPage() {
             /* Телефон: карточки вместо таблицы — всё главное видно без прокрутки вбок */
             <ul className="space-y-2">
               {grouped.map(({ order, head }) => {
-                const overdue = order.deadline && new Date(order.deadline).getTime() < Date.now() && order.status.group !== 'closed'
+                const overdue = order.deadline && new Date(order.deadline).getTime() < Date.now() && order.status.group !== 'closed' && !(order.is_phone_preorder && order.status.group === 'finish')
                 const device = [order.brand, order.model].filter(Boolean).join(' ')
                 const { total, debt } = money(order)
                 return (
@@ -361,9 +362,10 @@ export default function OrdersPage() {
                         </Link>
                         {order.is_deleted && <Tag tone="danger">удалён</Tag>}
                         {order.retrospective_entered_at && <span className="text-xs font-medium text-amber-600" title={`Внесено ${formatDate(order.retrospective_entered_at)}`}>Задним числом</span>}
-                        <span className="relative z-10 flex min-w-0 flex-1 justify-end"><QuickStatus status={order.status} groups={statusGroups} onPick={(next, comment) => void quickStatus(order, next, comment)} /></span>
+                        <span className="relative z-10 flex min-w-0 flex-1 justify-end"><QuickStatus status={order.status} groups={statusGroups.map(g => ({ ...g, statuses: g.statuses.filter(s => Boolean(s.is_phone_preorder) === Boolean(order.is_phone_preorder)) }))} disabled={order.is_deleted} onPick={(next, comment) => void quickStatus(order, next, comment)} /></span>
                       </div>
                       <p className="mt-2 break-words text-base font-semibold leading-snug">{device ? <Mark text={device} words={words} /> : 'Устройство не указано'}</p>
+                      {order.is_phone_preorder && <Tag tone="accent">Телефон под заказ</Tag>}
                       {order.problems?.length > 0 && <p className="break-words text-[15px] text-ink-2">{order.problems.join(', ')}</p>}
                       <div className="mt-2.5 flex items-end justify-between gap-3 text-sm">
                         <div className="min-w-0">
@@ -420,7 +422,7 @@ export default function OrdersPage() {
                 </thead>
                 <tbody>
                   {grouped.map(({ order, head }) => {
-                    const overdue = order.deadline && new Date(order.deadline).getTime() < Date.now() && order.status.group !== 'closed'
+                    const overdue = order.deadline && new Date(order.deadline).getTime() < Date.now() && order.status.group !== 'closed' && !(order.is_phone_preorder && order.status.group === 'finish')
                     const device = [order.brand, order.model].filter(Boolean).join(' ')
                     const type = orderTypes.find((t) => t.id === order.order_type_id)?.name
                     const problems = order.problems?.join(', ')
@@ -440,7 +442,7 @@ export default function OrdersPage() {
                           {order.closed_at && <p className="text-xs text-muted">Выдан / закрыт: {formatDate(order.closed_at)}</p>}
                           {order.retrospective_entered_at && <span className="block text-xs text-amber-600" title={`Внесено ${formatDate(order.retrospective_entered_at)}`}>Задним числом</span>}
                         </td>
-                        <td className="px-2"><QuickStatus status={order.status} groups={statusGroups} onPick={(next, comment) => void quickStatus(order, next, comment)} /></td>
+                        <td className="px-2"><QuickStatus status={order.status} groups={statusGroups.map(g => ({ ...g, statuses: g.statuses.filter(s => Boolean(s.is_phone_preorder) === Boolean(order.is_phone_preorder)) }))} disabled={order.is_deleted} onPick={(next, comment) => void quickStatus(order, next, comment)} /></td>
                         <td className="min-w-0 px-2">
                           <p className="truncate" title={[device, problems].filter(Boolean).join(' · ')}>
                             <span className="font-semibold">{device ? <Mark text={device} words={words} /> : <span className="font-normal text-muted">Не указано</span>}</span>
@@ -476,6 +478,7 @@ export default function OrdersPage() {
       <PageHeader title="Заказы" aside={<LocationSwitcher className="max-md:hidden" />}>
         <Link className={btn('ghost')} to="/orders/forgotten">Забытые</Link>
         <button className={btn('ghost', 'md', 'max-sm:hidden')} onClick={() => void exportCsv()}>Скачать CSV</button>
+        {can('createOrderAccess') && <Link className={btn('secondary')} to="/orders/phone-new">Телефон под заказ</Link>}
         {can('createOrderAccess') && <Link className={btn('primary', 'md', 'max-md:hidden')} to="/orders/new"><Icon name="plus" className="h-3.5 w-3.5" />Новый заказ</Link>}
       </PageHeader>
       {desktop && activeId === null && (
@@ -498,6 +501,7 @@ export default function OrdersPage() {
         </button>
       </form>
       <div className="mb-3 flex flex-wrap items-center gap-1.5" aria-label="Быстрые фильтры заказов">
+        {orderTypes.filter(t => t.is_phone_preorder).map(t => <button key={t.id} type="button" className={btn(searchParams.get('order_type_id') === String(t.id) ? 'soft' : 'secondary', 'sm')} onClick={() => selectFilter('order_type_id', searchParams.get('order_type_id') === String(t.id) ? '' : String(t.id))}>Телефоны под заказ</button>)}
         {([
           ...(me ? [{ key: 'mine', label: 'Мои' }] : []),
           { key: 'overdue', label: 'Просрочено' },

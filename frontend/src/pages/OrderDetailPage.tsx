@@ -20,8 +20,9 @@ import PartOrderModal, { partQuery } from '../components/PartOrder'
 import Copyable from '../components/Copyable'
 import HeaderMenu from '../components/HeaderMenu'
 import OrderHistoryTimeline from '../components/OrderHistoryTimeline'
+import { PhonePreorderDetail } from './PhonePreorderPage'
 
-type Status = { id: number; group: string; name: string; color: string; pay_required: boolean; comment_mode: string; sms?: SmsMark }
+type Status = { id: number; group: string; name: string; color: string; is_phone_preorder?: boolean; pay_required: boolean; comment_mode: string; sms?: SmsMark }
 type StatusGroup = { group: string; title: string; statuses: Status[] }
 type Employee = { id: number; short_name: string }
 type CashRegister = {
@@ -99,7 +100,7 @@ type OrderDetail = {
     is_deleted?: boolean
   }
   status: Status
-  order_type: { id: number; name: string }
+  order_type: { id: number; name: string; is_phone_preorder?: boolean }
   counteragent: { id: number; name: string; phones: string | null; balance: string }
   master: Employee | null
   manager: Employee | null
@@ -260,7 +261,7 @@ export default function OrderDetailPage({ previewOrderId, onDismiss, onChanged }
         api.get<Employee[]>('/employees/short?manager=1'),
       ])
       setFields(fieldsData)
-      setStatusGroups(statuses)
+      setStatusGroups(statuses.map(g => ({ ...g, statuses: g.statuses.filter(s => !s.is_phone_preorder) })))
       setCashRegisters(registers.filter((register) => register.location_id === null || register.location_id === current.order.location_id))
       setStores(storeData)
       setMasters(masterData)
@@ -278,7 +279,7 @@ export default function OrderDetailPage({ previewOrderId, onDismiss, onChanged }
   }, [loadDetail])
 
   useEffect(() => {
-    if (detail) void loadReferences(detail)
+    if (detail && !detail.order_type.is_phone_preorder) void loadReferences(detail)
   }, [detail?.order.id, detail?.order.order_type_id, detail?.order.location_id, loadReferences])
 
   const loadTasks = useCallback(async () => {
@@ -603,14 +604,14 @@ export default function OrderDetailPage({ previewOrderId, onDismiss, onChanged }
   // QR для квитанции готовим заранее: окно печати должно открыться сразу по клику, иначе браузер его заблокирует
   const detailOrderId = detail?.order.id
   useEffect(() => {
-    if (!detailOrderId) return
+    if (!detailOrderId || detail?.order_type.is_phone_preorder) return
     let cancelled = false
     api.get<{ code: string }>(`/orders/${detailOrderId}/tracking`)
       .then(async ({ code }) => (await import('qrcode')).default.toString(`${window.location.origin}/track/${code}`, { type: 'svg', margin: 0, errorCorrectionLevel: 'M' }))
       .then((svg) => { if (!cancelled) setTrackQr(svg) })
       .catch(() => undefined)
     return () => { cancelled = true }
-  }, [detailOrderId])
+  }, [detailOrderId, detail?.order_type.is_phone_preorder])
 
   const currentLocation = locations.find((location) => location.id === detail?.order.location_id)
   const orderFields = (detail?.order ?? {}) as Record<string, unknown>
@@ -688,6 +689,8 @@ export default function OrderDetailPage({ previewOrderId, onDismiss, onChanged }
   if (!detail) {
     return <section>{error && <p role="alert" className="text-danger">{error}</p>}{onDismiss ? <button className="text-accent" onClick={onDismiss}>← К списку заказов</button> : <Link className="text-accent" to="/orders">← К списку заказов</Link>}</section>
   }
+
+  if (detail.order_type.is_phone_preorder) return <PhonePreorderDetail key={detail.order.id} detail={detail} refresh={() => loadDetail()} onDismiss={onDismiss} />
 
   const activeRegisters = cashRegisters.filter((register) => register.accepts_cash || register.accepts_bank)
   const selectedRegister = activeRegisters.find((register) => String(register.id) === paymentRegisterId)

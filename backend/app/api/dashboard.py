@@ -72,6 +72,7 @@ def _overdue_block(db: DbSession, allowed: set[int]) -> list[dict]:
             Order.deadline.is_not(None),
             Order.deadline < utcnow(),
             OrderStatus.group != StatusGroup.CLOSED,
+            or_(OrderStatus.is_phone_preorder.is_(False), OrderStatus.group != StatusGroup.FINISH),
         )
     )
     if allowed:
